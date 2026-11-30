@@ -22,18 +22,16 @@ class S3fsStreamFactory(
   }
 
   override fun getUrl(urlStr: String?): FSStream? {
-    if (urlStr == null) {
+    if (urlStr.isNullOrBlank()) {
       return null
     }
+
     val url = URI(urlStr).toURL()
     if (url.host == "sar-inline-attachments") {
       log.info("retrieving FSStream SAR S3 implementation, url={}", url)
       val attachmentInputStream = retrieveInlineAttachmentFromDocumentStore(url)
 
-      return object : FSStream {
-        override fun getStream(): InputStream? = attachmentInputStream
-        override fun getReader(): Reader? = InputStreamReader(attachmentInputStream)
-      }
+      return InlineAttachmentFsStream(attachmentInputStream)
     }
 
     log.info("retrieving FSStream using default implementation, url={}", url)
@@ -46,6 +44,23 @@ class S3fsStreamFactory(
     } catch (ex: Exception) {
       log.error("error retrieving sar inline attachment from document store url={}", url, ex)
       throw ex
+    }
+  }
+
+  class InlineAttachmentFsStream(val inputStream: InputStream): FSStream {
+    override fun getStream(): InputStream? = inputStream
+    override fun getReader(): Reader? = InputStreamReader(inputStream)
+    override fun equals(other: Any?): Boolean {
+      if (this === other) return true
+      if (javaClass != other?.javaClass) return false
+
+      other as InlineAttachmentFsStream
+
+      return inputStream == other.inputStream
+    }
+
+    override fun hashCode(): Int {
+      return inputStream.hashCode()
     }
   }
 }
