@@ -1,10 +1,12 @@
 package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services
 
 import aws.sdk.kotlin.services.s3.S3Client
+import aws.sdk.kotlin.services.s3.deleteObjects
 import aws.sdk.kotlin.services.s3.headObject
 import aws.sdk.kotlin.services.s3.listObjectsV2
 import aws.sdk.kotlin.services.s3.model.GetObjectRequest
 import aws.sdk.kotlin.services.s3.model.GetObjectResponse
+import aws.sdk.kotlin.services.s3.model.ObjectIdentifier
 import aws.smithy.kotlin.runtime.content.toByteArray
 import aws.smithy.kotlin.runtime.content.writeToFile
 import org.springframework.stereotype.Service
@@ -139,6 +141,40 @@ class DocumentStoreService(
         "documentKey" to "${subjectAccessRequest.id}/$serviceName.html",
       ),
     )
+  }
+
+  /**
+   * Deletes every cached object (rendered html, attachments) for the request. Pages through the listing so
+   * requests with more than 1000 objects are fully purged.
+   */
+  suspend fun purgeCache(subjectAccessRequest: SubjectAccessRequest): Int {
+    var total = 0
+    var continuationToken: String? = null
+    do {
+      val page = s3.listObjectsV2 {
+        this.bucket = s3Properties.bucketName
+        this.prefix = "${subjectAccessRequest.id}/"
+        this.continuationToken = continuationToken
+      }
+      val keys = page.contents?.mapNotNull { it.key } ?: emptyList()
+      if (keys.isNotEmpty()) {
+        // DeleteObjects returns 200 even when individual keys fail, so errors must be checked explicitly.
+        val failures = s3.deleteObjects {
+          this.bucket = s3Properties.bucketName
+          this.delete {
+            this.objects = keys.map { ObjectIdentifier { key = it } }
+            this.quiet = true
+          }
+        }.errors.orEmpty()
+        check(failures.isEmpty()) {
+          "failed to delete ${failures.size} of ${keys.size} objects: " +
+            failures.joinToString { "${it.key} (${it.code})" }
+        }
+        total += keys.size
+      }
+      continuationToken = if (page.isTruncated == true) page.nextContinuationToken else null
+    } while (continuationToken != null)
+    return total
   }
 
   private suspend fun getResponseAsInputStream(response: GetObjectResponse) = response.body

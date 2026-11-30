@@ -18,6 +18,7 @@ import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoMoreInteractions
 import org.mockito.kotlin.whenever
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.alerting.InternalServiceSlackAlertService
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.client.DocumentStorageClient
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.client.HtmlRendererApiClient
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.client.HtmlRendererApiClient.HtmlRenderResponse
@@ -58,6 +59,8 @@ class ReportServiceImplTest {
   private val prisonApiClient: PrisonApiClient = mock()
   private val probationApiClient: ProbationApiClient = mock()
   private val documentStorageClient: DocumentStorageClient = mock()
+  private val documentStoreService: DocumentStoreService = mock()
+  private val internalServiceSlackAlertService: InternalServiceSlackAlertService = mock()
   private val serviceConfigurationService: ServiceConfigurationService = mock()
   private val pdfService: PdfService = mock()
   private val subjectAccessRequestService: SubjectAccessRequestService = mock()
@@ -118,10 +121,12 @@ class ReportServiceImplTest {
       prisonApiClient,
       probationApiClient,
       documentStorageClient,
+      documentStoreService,
       pdfService,
       subjectAccessRequestService,
       tempDirectoryService,
       telemetryClient,
+      internalServiceSlackAlertService,
     )
     subjectAccessRequest.services.clear()
   }
@@ -133,6 +138,8 @@ class ReportServiceImplTest {
       prisonApiClient,
       probationApiClient,
       documentStorageClient,
+      documentStoreService,
+      internalServiceSlackAlertService,
       serviceConfigurationService,
       pdfService,
       subjectAccessRequestService,
@@ -166,6 +173,7 @@ class ReportServiceImplTest {
       whenever(prisonApiClient.getOffenderName(subjectAccessRequest, subjectAccessRequest.nomisId!!))
         .thenReturn("Clive")
       whenever(pdfService.renderSubjectAccessRequestPdf(pdfRenderRequest)).thenReturn(reportPdfPath)
+      whenever(documentStoreService.purgeCache(subjectAccessRequest)).thenReturn(4)
 
       service.generateReport(subjectAccessRequest)
 
@@ -185,6 +193,7 @@ class ReportServiceImplTest {
       verify(subjectAccessRequestService, times(1))
         .requireSubjectAccessRequestNotCancelled(subjectAccessRequest, ProcessingEvent.STORE_DOCUMENT)
       verify(documentStorageClient).storeDocument(subjectAccessRequest, reportPdfPath)
+      verify(documentStoreService).purgeCache(subjectAccessRequest)
 
       thenEventTrackedForServicesSelected("service-4,service-1,service-6,service-2")
       thenEventTrackedForSubmitRenderRequest(unsuspendedServiceConfig)
@@ -195,6 +204,36 @@ class ReportServiceImplTest {
       thenEventTrackedForRenderRequestCompleted(unsuspendedServiceConfigFour)
       thenEventTrackedForSubmitRenderRequest(unsuspendedServiceConfigSix)
       thenEventTrackedForRenderRequestCompleted(unsuspendedServiceConfigSix)
+    }
+  }
+
+  @Nested
+  inner class PurgeCacheFailureScenarios {
+
+    @Test
+    fun `should complete and alert when purging the cache fails`(): Unit = runBlocking {
+      whenever(prisonApiClient.getOffenderName(subjectAccessRequest, subjectAccessRequest.nomisId!!))
+        .thenReturn("Clive")
+      whenever(pdfService.renderSubjectAccessRequestPdf(pdfRenderRequest)).thenReturn(reportPdfPath)
+      whenever(documentStoreService.purgeCache(subjectAccessRequest)).thenThrow(IllegalStateException("S3 error"))
+
+      service.generateReport(subjectAccessRequest)
+
+      verify(documentStorageClient).storeDocument(subjectAccessRequest, reportPdfPath)
+      verify(documentStoreService).purgeCache(subjectAccessRequest)
+      verify(internalServiceSlackAlertService).sendServiceCallFailedAlert(
+        destination = "S3 document store",
+        operation = "purge cached report data",
+        requestId = subjectAccessRequest.id,
+        serviceName = null,
+      )
+
+      verify(subjectAccessRequestService).validateAllServicesRendered(subjectAccessRequest.id)
+      verify(subjectAccessRequestService)
+        .requireSubjectAccessRequestNotCancelled(subjectAccessRequest, ProcessingEvent.STORE_DOCUMENT)
+      verify(prisonApiClient).getOffenderName(subjectAccessRequest, subjectAccessRequest.nomisId!!)
+      verify(pdfService).renderSubjectAccessRequestPdf(pdfRenderRequest)
+      thenEventTrackedForServicesSelected("")
     }
   }
 
@@ -321,6 +360,7 @@ class ReportServiceImplTest {
         .requireSubjectAccessRequestNotCancelled(subjectAccessRequest, ProcessingEvent.STORE_DOCUMENT)
       verify(documentStorageClient, never())
         .storeDocument(subjectAccessRequest, reportPdfPath)
+      verify(documentStoreService, never()).purgeCache(subjectAccessRequest)
 
       thenEventTrackedForServicesSelected("service-4,service-1,service-6,service-2")
       thenEventTrackedForSubmitRenderRequest(unsuspendedServiceConfig)
