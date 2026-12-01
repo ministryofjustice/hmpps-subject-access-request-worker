@@ -47,7 +47,7 @@ class S3fsStreamFactory(
     }
   }
 
-  class InlineAttachmentFsStream(val inputStream: InputStream): FSStream {
+  class InlineAttachmentFsStream(val inputStream: InputStream) : FSStream {
     override fun getStream(): InputStream? = inputStream
     override fun getReader(): Reader? = InputStreamReader(inputStream)
     override fun equals(other: Any?): Boolean {
@@ -59,8 +59,6 @@ class S3fsStreamFactory(
       return inputStream == other.inputStream
     }
 
-    override fun hashCode(): Int {
-      return inputStream.hashCode()
-    }
+    override fun hashCode(): Int = inputStream.hashCode()
   }
 }
