@@ -15,11 +15,14 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import java.time.Clock
+import org.mockito.kotlin.any
+import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.times
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
+import org.mockito.kotlin.whenever
 import java.time.Duration
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
 import java.util.Optional
 import java.util.UUID
 
@@ -39,42 +42,21 @@ class InternalServiceSlackAlertServiceTest {
     slack.stop()
   }
 
-  private class MutableClock(private var now: Instant) : Clock() {
-    override fun getZone(): ZoneId = ZoneOffset.UTC
-    override fun withZone(zone: ZoneId): Clock = this
-    override fun instant(): Instant = now
-    fun advance(duration: Duration) {
-      now = now.plus(duration)
-    }
-  }
+  private val lockProvider: LockProvider = mock()
+  private val lock: SimpleLock = mock()
 
-  // Like the JDBC provider: a lock is held until its lockAtMostFor elapses, and requested configurations are recorded.
-  private class InMemoryLockProvider(private val clock: Clock = Clock.systemUTC()) : LockProvider {
-    val configurations = mutableListOf<LockConfiguration>()
-    private val lockedUntil = mutableMapOf<String, Instant>()
+  private fun alertService(cooldown: Duration = Duration.ofMinutes(15)) = InternalServiceSlackAlertService(slack.baseUrl(), "test-token", listOf("HAAR_CHANNEL"), "sar-worker", "test", cooldown, lockProvider)
 
-    override fun lock(lockConfiguration: LockConfiguration): Optional<SimpleLock> {
-      configurations.add(lockConfiguration)
-      val now = clock.instant()
-      if (lockedUntil[lockConfiguration.name]?.isAfter(now) == true) {
-        return Optional.empty()
-      }
-      lockedUntil[lockConfiguration.name] = now.plus(lockConfiguration.lockAtMostFor)
-      return Optional.of(SimpleLock { })
-    }
-  }
+  private fun lockGranted() = Optional.of(lock)
 
-  private fun alertService(
-    cooldown: Duration = Duration.ofMinutes(15),
-    lockProvider: LockProvider = InMemoryLockProvider(),
-    clock: Clock = Clock.systemUTC(),
-  ) = InternalServiceSlackAlertService(slack.baseUrl(), "test-token", listOf("HAAR_CHANNEL"), "sar-worker", "test", cooldown, lockProvider, clock)
+  private fun lockHeldElsewhere() = Optional.empty<SimpleLock>()
 
   private fun stubSlack() = slack.stubFor(post(urlEqualTo("/chat.postMessage")).willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""{"ok":true}""")))
 
   @Test
   fun `should pass configured values through to the shared Slack alert sender`() {
     val requestId = UUID.randomUUID()
+    whenever(lockProvider.lock(any())).thenReturn(lockGranted())
     slack.stubFor(post(urlEqualTo("/chat.postMessage")).willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""{"ok":true}""")))
 
     alertService().sendServiceCallFailedAlert("SAR HTML renderer", "render", requestId, "test-service")
@@ -116,32 +98,48 @@ class InternalServiceSlackAlertServiceTest {
   }
 
   @Test
-  fun `should send only one alert for the same failure within the cooldown`() {
+  fun `should not send the alert when the lock is held within the cooldown`() {
     stubSlack()
-    val alerts = alertService()
+    whenever(lockProvider.lock(any())).thenReturn(lockHeldElsewhere())
 
-    alerts.sendServiceCallFailedAlert("SAR HTML renderer", "render", UUID.randomUUID(), "test-service")
-    alerts.sendServiceCallFailedAlert("SAR HTML renderer", "render", UUID.randomUUID(), "test-service")
+    alertService().sendServiceCallFailedAlert("SAR HTML renderer", "render", UUID.randomUUID(), "test-service")
 
-    slack.verify(1, postRequestedFor(urlEqualTo("/chat.postMessage")))
+    slack.verify(0, postRequestedFor(urlEqualTo("/chat.postMessage")))
   }
 
   @Test
-  fun `should send separate alerts for different destinations operations and services`() {
+  fun `should request a lock held for the configured cooldown`() {
     stubSlack()
+    whenever(lockProvider.lock(any())).thenReturn(lockGranted())
+
+    alertService(Duration.ofMinutes(15)).sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "test-service")
+
+    val config = argumentCaptor<LockConfiguration>().also { verify(lockProvider).lock(it.capture()) }.firstValue
+    assertThat(config.lockAtMostFor).isEqualTo(Duration.ofMinutes(15))
+    assertThat(config.lockAtLeastFor).isEqualTo(Duration.ofMinutes(15))
+    assertThat(config.name).hasSizeLessThanOrEqualTo(64)
+  }
+
+  @Test
+  fun `should request different locks for different destinations operations and services`() {
+    stubSlack()
+    whenever(lockProvider.lock(any())).thenReturn(lockGranted())
     val alerts = alertService()
 
+    alerts.sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "test-service")
     alerts.sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "test-service")
     alerts.sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "other-service")
     alerts.sendServiceCallFailedAlert("SAR HTML renderer", "summary", null, "test-service")
     alerts.sendServiceCallFailedAlert("Document API", "render", null, "test-service")
     alerts.sendServiceCallFailedAlert("Document API", "render", null, null)
 
-    slack.verify(5, postRequestedFor(urlEqualTo("/chat.postMessage")))
+    val names = argumentCaptor<LockConfiguration>().also { verify(lockProvider, times(6)).lock(it.capture()) }.allValues.map { it.name }
+    assertThat(names.distinct()).hasSize(5)
+    assertThat(names[0]).isEqualTo(names[1])
   }
 
   @Test
-  fun `should not limit alerts when the cooldown is zero`() {
+  fun `should not use a lock when the cooldown is zero`() {
     stubSlack()
     val alerts = alertService(Duration.ZERO)
 
@@ -149,57 +147,16 @@ class InternalServiceSlackAlertServiceTest {
     alerts.sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "test-service")
 
     slack.verify(2, postRequestedFor(urlEqualTo("/chat.postMessage")))
-  }
-
-  @Test
-  fun `should share the cooldown between instances using the same lock provider`() {
-    stubSlack()
-    val lockProvider = InMemoryLockProvider()
-
-    alertService(lockProvider = lockProvider).sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "test-service")
-    alertService(lockProvider = lockProvider).sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "test-service")
-
-    slack.verify(1, postRequestedFor(urlEqualTo("/chat.postMessage")))
+    verifyNoInteractions(lockProvider)
   }
 
   @Test
   fun `should still send the alert when the lock cannot be acquired`() {
     stubSlack()
-    val failingLockProvider = LockProvider { throw IllegalStateException("database unavailable") }
+    whenever(lockProvider.lock(any())).thenThrow(IllegalStateException("database unavailable"))
 
-    alertService(lockProvider = failingLockProvider).sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "test-service")
+    alertService().sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "test-service")
 
     slack.verify(1, postRequestedFor(urlEqualTo("/chat.postMessage")))
-  }
-
-  @Test
-  fun `should request a lock held for the configured cooldown`() {
-    stubSlack()
-    val start = Instant.parse("2026-01-01T10:00:00Z")
-    val lockProvider = InMemoryLockProvider(MutableClock(start))
-
-    alertService(Duration.ofMinutes(15), lockProvider, MutableClock(start))
-      .sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "test-service")
-
-    val config = lockProvider.configurations.single()
-    assertThat(config.lockAtMostFor).isEqualTo(Duration.ofMinutes(15))
-    assertThat(config.lockAtLeastFor).isEqualTo(Duration.ofMinutes(15))
-    assertThat(config.name).hasSizeLessThanOrEqualTo(64)
-  }
-
-  @Test
-  fun `should send another alert once the cooldown has expired`() {
-    stubSlack()
-    val clock = MutableClock(Instant.parse("2026-01-01T10:00:00Z"))
-    val alerts = alertService(lockProvider = InMemoryLockProvider(clock), clock = clock)
-
-    alerts.sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "test-service")
-    clock.advance(Duration.ofMinutes(14))
-    alerts.sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "test-service")
-    slack.verify(1, postRequestedFor(urlEqualTo("/chat.postMessage")))
-
-    clock.advance(Duration.ofMinutes(1))
-    alerts.sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "test-service")
-    slack.verify(2, postRequestedFor(urlEqualTo("/chat.postMessage")))
   }
 }

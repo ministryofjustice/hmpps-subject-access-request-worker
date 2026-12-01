@@ -69,7 +69,7 @@ class HtmlRendererApiClient(
       .block()!!
   } catch (ex: Exception) {
     if (isReportedByRenderer(ex)) {
-      log.info(
+      log.debug(
         "not alerting dev channel, renderer has reported the upstream service failure: requestId={}, serviceName={}",
         subjectAccessRequest.id,
         serviceConfiguration.serviceName,

@@ -7,7 +7,6 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import uk.gov.justice.digital.hmpps.subjectaccessrequest.alerting.InternalServiceSlackAlertSender
 import java.security.MessageDigest
-import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -21,7 +20,6 @@ class InternalServiceSlackAlertService(
   @Value("\${slack.environment}") private val environment: String,
   @Value("\${slack.bot.notification-cooldown.service-call-failed}") private val cooldown: Duration,
   private val lockProvider: LockProvider,
-  private val clock: Clock = Clock.systemUTC(),
 ) {
   private val sender = InternalServiceSlackAlertSender(apiUrl, token, channelIds, applicationName, environment)
 
@@ -64,7 +62,7 @@ class InternalServiceSlackAlertService(
     return try {
       // The lock is deliberately never released so it expires after the cooldown.
       lockProvider.lock(
-        LockConfiguration(Instant.now(clock), lockName(destination, operation, serviceName), cooldown, cooldown),
+        LockConfiguration(Instant.now(), lockName(destination, operation, serviceName), cooldown, cooldown),
       ).isPresent
     } catch (e: Exception) {
       log.warn("failed to acquire alert cooldown lock, sending alert anyway", e)
@@ -76,7 +74,7 @@ class InternalServiceSlackAlertService(
     val hash = MessageDigest.getInstance("SHA-256")
       .digest("$destination|$operation|${serviceName.orEmpty()}".toByteArray())
       .joinToString("") { "%02x".format(it) }
-    return LOCK_NAME_PREFIX + hash.take(SHEDLOCK_NAME_MAX_LENGTH - LOCK_NAME_PREFIX.length)
+    return "$LOCK_NAME_PREFIX${hash.take(SHEDLOCK_NAME_MAX_LENGTH - LOCK_NAME_PREFIX.length)}"
   }
 
   private companion object {
