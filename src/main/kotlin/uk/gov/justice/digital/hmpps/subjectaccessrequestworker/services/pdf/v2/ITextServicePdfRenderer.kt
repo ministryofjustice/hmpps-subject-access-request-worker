@@ -8,7 +8,6 @@ import com.itextpdf.layout.element.AreaBreak
 import com.itextpdf.layout.element.IBlockElement
 import com.itextpdf.layout.element.Image
 import com.itextpdf.layout.properties.AreaBreakType
-import com.itextpdf.styledxmlparser.resolver.resource.IResourceRetriever
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.SubjectAccessRequestException
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.createWritablePdfDocument
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.events.SubjectAccessRequestHeaderAndFooterEventHandler
@@ -17,18 +16,18 @@ import java.io.InputStream
 import java.nio.file.Path
 
 class ITextServicePdfRenderer(
-  val iResourceRetriever: IResourceRetriever,
+  val pdfResourceResolverFactory: PdfResourceResolverFactory,
 ) : ServicePdfRenderer {
-
-  private val converterProperties: ConverterProperties = ConverterProperties().apply {
-    resourceRetriever = iResourceRetriever
-  }
 
   override suspend fun generateServicePdf(
     pdfRenderRequest: PdfRenderRequest,
     servicePdfPath: Path,
     serviceHtml: InputStream,
   ) {
+    val converterProperties: ConverterProperties = ConverterProperties().apply {
+      resourceRetriever = pdfResourceResolverFactory.createIResourceRetrieverFor(pdfRenderRequest.subjectAccessRequest)
+    }
+
     createWritablePdfDocument(output = servicePdfPath).use { pdf ->
       newDocument(pdf).use { document ->
         pdf.addEventHandler(

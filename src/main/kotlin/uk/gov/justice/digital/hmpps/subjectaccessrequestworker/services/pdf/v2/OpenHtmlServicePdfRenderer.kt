@@ -4,7 +4,6 @@ import com.itextpdf.kernel.pdf.PdfDocument
 import com.itextpdf.kernel.pdf.PdfReader
 import com.itextpdf.kernel.pdf.event.PdfDocumentEvent
 import com.itextpdf.kernel.utils.PdfMerger
-import com.openhtmltopdf.extend.FSStreamFactory
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -19,7 +18,7 @@ import java.nio.file.Path
 
 class OpenHtmlServicePdfRenderer(
   private val tempDirectoryService: TempDirectoryService,
-  private val fsStreamFactory: FSStreamFactory,
+  private val pdfResourceResolverFactory: PdfResourceResolverFactory,
 ) : ServicePdfRenderer {
 
   override suspend fun generateServicePdf(
@@ -34,6 +33,11 @@ class OpenHtmlServicePdfRenderer(
       val tempPath = tempDirectoryService
         .create("${pdfRenderRequest.subjectAccessRequest.id}_openhtml_")
         .resolve("openhtml-service.pdf")
+
+      val fsStreamFactory = pdfResourceResolverFactory.createFSStreamFactoryFor(
+        subjectAccessRequest = pdfRenderRequest.subjectAccessRequest,
+      )
+
       try {
         FileOutputStream(tempPath.toFile()).use { outputStream ->
           PdfRendererBuilder()

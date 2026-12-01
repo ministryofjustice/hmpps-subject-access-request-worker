@@ -1,6 +1,7 @@
 package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.integration.inlineAttachments
 
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
@@ -48,6 +49,12 @@ abstract class BaseProcessorInlineAttachmentsIntTest : BaseProcessorIntTest() {
       gotenberg = GenericContainer("gotenberg/gotenberg:8.23.1").withExposedPorts(3000)
       gotenberg.start()
       System.setProperty("gotenberg-api.url", "http://${gotenberg.host}:${gotenberg.getMappedPort(3000)}")
+    }
+
+    @JvmStatic
+    @AfterAll
+    fun teardownContainers() {
+      gotenberg.stop()
     }
   }
 

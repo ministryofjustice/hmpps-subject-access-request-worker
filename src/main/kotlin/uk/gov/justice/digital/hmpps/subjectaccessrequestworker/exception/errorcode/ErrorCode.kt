@@ -89,6 +89,8 @@ open class ErrorCode(
 
     val S3_HEAD_OBJECT_ERROR = ErrorCode(ErrorCodePrefix.SAR_WORKER, "10410")
 
+    val INLINE_ATTACHMENT_URL_VALIDATION_ERROR = ErrorCode(ErrorCodePrefix.SAR_WORKER, "10411")
+
     val NOMIS_API_AUTH_ERROR = ErrorCode(ErrorCodePrefix.NOMIS_API, EXTERNAL_API_AUTH_ERROR_CODE)
 
     val DOCUMENT_STORE_AUTH_ERROR = ErrorCode(ErrorCodePrefix.DOCUMENT_STORE, EXTERNAL_API_AUTH_ERROR_CODE)

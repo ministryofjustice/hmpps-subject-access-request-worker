@@ -3,12 +3,15 @@ package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2
 import com.itextpdf.styledxmlparser.resolver.resource.DefaultResourceRetriever
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.DocumentStoreService
 import java.io.InputStream
 import java.net.URL
 
 class S3ResourceRetriever(
+  val subjectAccessRequest: SubjectAccessRequest,
   val documentStoreService: DocumentStoreService,
+  val inlineAttachmentUrlValidator: InlineAttachmentUrlValidator,
 ) : DefaultResourceRetriever() {
 
   companion object {
@@ -16,8 +19,9 @@ class S3ResourceRetriever(
   }
 
   override fun getInputStreamByUrl(url: URL?): InputStream? {
-    if (url?.host == "sar-inline-attachments") {
+    if (inlineAttachmentUrlValidator.urlHasSarInlineAttachmentHost(url)) {
       log.info("resolving sar-inline-attachment image url: {}", url.toString())
+      inlineAttachmentUrlValidator.validateBelongsToSubjectAccessRequest(url!!, subjectAccessRequest)
       return getAttachmentFromDocumentStore(url)
     }
 

@@ -13,7 +13,6 @@ import org.junit.jupiter.api.fail
 import org.junit.jupiter.api.io.TempDir
 import org.mockito.ArgumentCaptor
 import org.mockito.Captor
-import org.mockito.Mock
 import org.mockito.Mockito
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
@@ -62,7 +61,7 @@ import java.io.FileInputStream
 import java.io.InputStream
 import java.nio.file.Path
 import java.time.LocalDate
-import java.util.UUID
+import java.util.*
 import kotlin.io.path.toPath
 
 @ExtendWith(MockitoExtension::class)
@@ -74,6 +73,7 @@ class PdfServiceTest {
   private val telemetryClient: TelemetryClient = Mockito.mock()
   private val requestServiceDetail1: RequestServiceDetail = Mockito.mock()
   private val subjectAccessRequestService: SubjectAccessRequestService = Mockito.mock()
+  private val pdfResourceResolverFactory: PdfResourceResolverFactory = mock()
 
   @TempDir
   lateinit var sarBaseDir: Path
@@ -83,9 +83,6 @@ class PdfServiceTest {
 
   @Captor
   lateinit var processingEventCaptor: ArgumentCaptor<ProcessingEvent>
-
-  @Mock
-  private lateinit var s3ResourceRetriever: S3ResourceRetriever
 
   private lateinit var pdfService: PdfService
   private lateinit var pdfRenderRequest: PdfRenderRequest
@@ -120,7 +117,7 @@ class PdfServiceTest {
       dateService = dateService,
       attachmentsPdfService = attachmentsPdfService,
       telemetryClient = telemetryClient,
-      servicePdfRenderer = ITextServicePdfRenderer(s3ResourceRetriever),
+      servicePdfRenderer = ITextServicePdfRenderer(pdfResourceResolverFactory),
       subjectAccessRequestService = subjectAccessRequestService,
     )
 
@@ -415,7 +412,7 @@ class PdfServiceTest {
         dateService = dateService,
         attachmentsPdfService = attachmentsPdfService,
         telemetryClient = telemetryClient,
-        servicePdfRenderer = ITextServicePdfRenderer(s3ResourceRetriever),
+        servicePdfRenderer = ITextServicePdfRenderer(pdfResourceResolverFactory),
         subjectAccessRequestService = subjectAccessRequestService,
       )
 

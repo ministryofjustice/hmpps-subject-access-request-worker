@@ -14,18 +14,27 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.SubjectAccessRequestException
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.DocumentStoreService
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.S3fsStreamFactory.InlineAttachmentFsStream
 import java.io.ByteArrayInputStream
+import java.net.URI
 import java.net.URISyntaxException
-import java.util.*
+import java.util.UUID
 
 class S3fsStreamFactoryTest {
 
   private val delegate: FSStreamFactory = mock()
   private val documentStoreService: DocumentStoreService = mock()
+  private val subjectAccessRequest: SubjectAccessRequest = mock()
+  private val inlineAttachmentUrlValidator: InlineAttachmentUrlValidator = mock()
 
-  private val s3fsStreamFactory = S3fsStreamFactory(delegate, documentStoreService)
+  private val s3fsStreamFactory = S3fsStreamFactory(
+    subjectAccessRequest,
+    inlineAttachmentUrlValidator,
+    delegate,
+    documentStoreService,
+  )
 
   @Test
   fun `Should return null if url is null`() {
@@ -91,10 +100,38 @@ class S3fsStreamFactoryTest {
   }
 
   @Test
+  fun `Should propagate exception thrown from inlineAttachmentUrlValidator`() = runTest {
+    val documentKey = "/sar-image/${UUID.randomUUID()}.jpg"
+    val inlineAttachmentUrl = "http://sar-inline-attachments/$documentKey"
+    val url = URI.create(inlineAttachmentUrl).toURL()
+    val expected = SubjectAccessRequestException("validate url failure")
+
+    whenever(inlineAttachmentUrlValidator.urlHasSarInlineAttachmentHost(url))
+      .thenReturn(true)
+
+    whenever(inlineAttachmentUrlValidator.validateBelongsToSubjectAccessRequest(url, subjectAccessRequest))
+      .thenThrow(expected)
+
+    val actual = assertThrows<SubjectAccessRequestException> {
+      s3fsStreamFactory.getUrl(inlineAttachmentUrl)
+    }
+
+    assertThat(actual).isEqualTo(expected)
+
+    verify(inlineAttachmentUrlValidator).urlHasSarInlineAttachmentHost(url)
+    verify(inlineAttachmentUrlValidator).validateBelongsToSubjectAccessRequest(url, subjectAccessRequest)
+    verifyNoInteractions(delegate)
+  }
+
+  @Test
   fun `Should propagate exception thrown from document store`() = runTest {
     val documentKey = "/sar-image/${UUID.randomUUID()}.jpg"
     val inlineAttachmentUrl = "http://sar-inline-attachments/$documentKey"
+    val url = URI.create(inlineAttachmentUrl).toURL()
     val expected = SubjectAccessRequestException("failed to get document")
+
+    whenever(inlineAttachmentUrlValidator.urlHasSarInlineAttachmentHost(url))
+      .thenReturn(true)
 
     whenever(documentStoreService.getInlineAttachment(documentKey))
       .thenThrow(expected)
@@ -105,6 +142,8 @@ class S3fsStreamFactoryTest {
 
     assertThat(actual).isEqualTo(expected)
 
+    verify(inlineAttachmentUrlValidator).urlHasSarInlineAttachmentHost(url)
+    verify(inlineAttachmentUrlValidator).validateBelongsToSubjectAccessRequest(url, subjectAccessRequest)
     verify(documentStoreService).getInlineAttachment(documentKey)
     verifyNoInteractions(delegate)
   }
@@ -113,8 +152,12 @@ class S3fsStreamFactoryTest {
   fun `Should return FSStream for inline attachment`() = runTest {
     val documentKey = "/sar-image/${UUID.randomUUID()}.jpg"
     val inlineAttachmentUrl = "http://sar-inline-attachments/$documentKey"
+    val url = URI.create(inlineAttachmentUrl).toURL()
     val attachmentInputStream = ByteArrayInputStream("$documentKey image data here".toByteArray())
     val expected = InlineAttachmentFsStream(attachmentInputStream)
+
+    whenever(inlineAttachmentUrlValidator.urlHasSarInlineAttachmentHost(url))
+      .thenReturn(true)
 
     whenever(documentStoreService.getInlineAttachment(documentKey))
       .thenReturn(attachmentInputStream)
@@ -123,6 +166,8 @@ class S3fsStreamFactoryTest {
 
     assertThat(actual).isEqualTo(expected)
 
+    verify(inlineAttachmentUrlValidator).urlHasSarInlineAttachmentHost(url)
+    verify(inlineAttachmentUrlValidator).validateBelongsToSubjectAccessRequest(url, subjectAccessRequest)
     verify(documentStoreService).getInlineAttachment(documentKey)
     verifyNoInteractions(delegate)
   }

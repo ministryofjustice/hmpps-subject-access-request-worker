@@ -13,7 +13,6 @@ import org.junit.jupiter.api.io.TempDir
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.mock
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
-import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.DocumentStoreService
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.getInputStream
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.getReadablePdfDocument
 import java.nio.file.Path
@@ -27,10 +26,9 @@ class ITextServicePdfRendererTest {
   lateinit var pdfRenderRequest: PdfRenderRequest
 
   private val subjectAccessRequest: SubjectAccessRequest = mock()
-  private val documentStoreService: DocumentStoreService = mock()
-  private val s3ResourceRetriever: S3ResourceRetriever = S3ResourceRetriever(documentStoreService)
+  private val pdfResourceResolverFactory: PdfResourceResolverFactory = mock()
 
-  private val renderer = ITextServicePdfRenderer(s3ResourceRetriever)
+  private val renderer = ITextServicePdfRenderer(pdfResourceResolverFactory)
 
   @BeforeEach
   fun setup() {
