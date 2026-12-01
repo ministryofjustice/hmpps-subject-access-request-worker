@@ -1,9 +1,11 @@
 package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services
 
 import com.microsoft.applicationinsights.TelemetryClient
+import kotlinx.coroutines.CancellationException
 import org.apache.commons.lang3.StringUtils.isNotEmpty
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.alerting.InternalServiceSlackAlertService
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.client.DocumentStorageClient
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.client.HtmlRendererApiClient
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.client.PrisonApiClient
@@ -35,10 +37,12 @@ class ReportServiceImpl(
   private val prisonApiClient: PrisonApiClient,
   private val probationApiClient: ProbationApiClient,
   private val documentStorageClient: DocumentStorageClient,
+  private val documentStoreService: DocumentStoreService,
   private val pdfService: PdfService,
   private val subjectAccessRequestService: SubjectAccessRequestService,
   private val tempDirectoryService: TempDirectoryService,
   private val telemetryClient: TelemetryClient,
+  private val internalServiceSlackAlertService: InternalServiceSlackAlertService,
 ) : ReportService {
 
   private companion object {
@@ -60,6 +64,7 @@ class ReportServiceImpl(
     ).use {
       val pdfPath = pdfService.renderSubjectAccessRequestPdf(it)
       storeDocument(subjectAccessRequest, pdfPath)
+      purgeCache(subjectAccessRequest)
       log.info("subject access request ${subjectAccessRequest.id} completed successfully")
     }
   }
@@ -116,6 +121,32 @@ class ReportServiceImpl(
       event = ProcessingEvent.RESOLVE_SUBJECT_NAME,
       errorCode = ErrorCode.NO_SUBJECT_ID_PROVIDED,
     )
+  }
+
+  // The report is already uploaded so a purge failure must not fail the request.
+  private suspend fun purgeCache(subjectAccessRequest: SubjectAccessRequest) {
+    try {
+      val count = documentStoreService.purgeCache(subjectAccessRequest)
+      log.info("purged {} cached objects for subject access request {}", count, subjectAccessRequest.id)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      log.error("failed to purge cache for subject access request {}", subjectAccessRequest.id, e)
+      alertPurgeFailed(subjectAccessRequest)
+    }
+  }
+
+  private fun alertPurgeFailed(subjectAccessRequest: SubjectAccessRequest) {
+    try {
+      internalServiceSlackAlertService.sendServiceCallFailedAlert(
+        destination = "S3 document store",
+        operation = "purge cached report data",
+        requestId = subjectAccessRequest.id,
+        serviceName = null,
+      )
+    } catch (e: Exception) {
+      log.error("failed to send purge cache failure alert for {}", subjectAccessRequest.id, e)
+    }
   }
 
   private fun storeDocument(subjectAccessRequest: SubjectAccessRequest, pdfPath: Path) {
