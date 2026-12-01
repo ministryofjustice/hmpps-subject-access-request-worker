@@ -1,5 +1,7 @@
 package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.config
 
+import com.itextpdf.styledxmlparser.resolver.resource.DefaultResourceRetriever
+import com.itextpdf.styledxmlparser.resolver.resource.IResourceRetriever
 import com.openhtmltopdf.extend.FSStreamFactory
 import com.openhtmltopdf.swing.NaiveUserAgent
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -9,31 +11,51 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.Document
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.TempDirectoryService
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.ITextServicePdfRenderer
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.OpenHtmlServicePdfRenderer
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.S3ResourceRetriever
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.S3fsStreamFactory
-import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.SarResourceRetriever
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.ServicePdfRenderer
 
 @Configuration
-class RenderConfig(
-  val sarResourceRetriever: SarResourceRetriever,
-) {
+class RenderConfig {
 
   @Bean
-  @ConditionalOnProperty(
-    prefix = "application",
-    name = ["pdf-uri-retriever"],
-    havingValue = "default",
-    matchIfMissing = true,
-  )
+  fun servicePdfRenderer(
+    applicationProperties: ApplicationProperties,
+    tempDirectoryService: TempDirectoryService,
+    iResourceRetriever: IResourceRetriever,
+    fsStreamFactory: FSStreamFactory,
+  ): ServicePdfRenderer = when (applicationProperties.serviceRenderer) {
+    ServiceRenderer.ITEXT -> ITextServicePdfRenderer(iResourceRetriever)
+    ServiceRenderer.OPENHTMLTOPDF -> OpenHtmlServicePdfRenderer(tempDirectoryService, fsStreamFactory)
+  }
+}
+
+@Configuration
+@ConditionalOnProperty(
+  prefix = "application",
+  name = ["pdf-uri-retriever"],
+  havingValue = "default",
+  matchIfMissing = true,
+)
+class DefaultResourceRetrieverConfig {
+
+  @Bean
+  fun defaultResourceRetriever(): IResourceRetriever = DefaultResourceRetriever()
+
+  @Bean
   fun defaultFSStreamFactory(): FSStreamFactory = NaiveUserAgent.DefaultHttpStreamFactory()
+}
+
+@Configuration
+@ConditionalOnProperty(
+  prefix = "application",
+  name = ["pdf-uri-retriever"],
+  havingValue = "s3",
+  matchIfMissing = false,
+)
+class S3ResourceRetrieverConfig {
 
   @Bean
-  @ConditionalOnProperty(
-    prefix = "application",
-    name = ["pdf-uri-retriever"],
-    havingValue = "s3",
-    matchIfMissing = false,
-  )
   fun s3FSStreamFactory(
     documentStoreService: DocumentStoreService,
   ): FSStreamFactory = S3fsStreamFactory(
@@ -42,14 +64,9 @@ class RenderConfig(
   )
 
   @Bean
-  fun servicePdfRenderer(
-    applicationProperties: ApplicationProperties,
-    tempDirectoryService: TempDirectoryService,
-    fsStreamFactory: FSStreamFactory,
-  ): ServicePdfRenderer = when (applicationProperties.serviceRenderer) {
-    ServiceRenderer.ITEXT -> ITextServicePdfRenderer(sarResourceRetriever)
-    ServiceRenderer.OPENHTMLTOPDF -> OpenHtmlServicePdfRenderer(tempDirectoryService, fsStreamFactory)
-  }
+  fun s3ResourceRetriever(
+    documentStoreService: DocumentStoreService,
+  ): IResourceRetriever = S3ResourceRetriever(documentStoreService)
 }
 
 enum class ServiceRenderer {

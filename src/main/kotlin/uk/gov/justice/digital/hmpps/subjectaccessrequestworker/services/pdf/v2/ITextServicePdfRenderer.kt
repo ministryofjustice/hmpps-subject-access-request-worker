@@ -8,7 +8,7 @@ import com.itextpdf.layout.element.AreaBreak
 import com.itextpdf.layout.element.IBlockElement
 import com.itextpdf.layout.element.Image
 import com.itextpdf.layout.properties.AreaBreakType
-import org.springframework.stereotype.Service
+import com.itextpdf.styledxmlparser.resolver.resource.IResourceRetriever
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.SubjectAccessRequestException
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.createWritablePdfDocument
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.events.SubjectAccessRequestHeaderAndFooterEventHandler
@@ -16,13 +16,12 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.newD
 import java.io.InputStream
 import java.nio.file.Path
 
-@Service
 class ITextServicePdfRenderer(
-  val sarResourceRetriever: SarResourceRetriever,
+  val iResourceRetriever: IResourceRetriever,
 ) : ServicePdfRenderer {
 
   private val converterProperties: ConverterProperties = ConverterProperties().apply {
-    resourceRetriever = sarResourceRetriever
+    resourceRetriever = iResourceRetriever
   }
 
   override suspend fun generateServicePdf(

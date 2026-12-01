@@ -3,18 +3,16 @@ package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2
 import com.itextpdf.styledxmlparser.resolver.resource.DefaultResourceRetriever
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
-import org.springframework.stereotype.Service
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.DocumentStoreService
 import java.io.InputStream
 import java.net.URL
 
-@Service
-class SarResourceRetriever(
+class S3ResourceRetriever(
   val documentStoreService: DocumentStoreService,
 ) : DefaultResourceRetriever() {
 
   companion object {
-    private val log = LoggerFactory.getLogger(SarResourceRetriever::class.java)
+    private val log = LoggerFactory.getLogger(S3ResourceRetriever::class.java)
   }
 
   override fun getInputStreamByUrl(url: URL?): InputStream? {

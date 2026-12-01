@@ -18,10 +18,10 @@ import java.io.InputStreamReader
 import java.net.URI
 import java.util.UUID
 
-class SarResourceRetrieverTest {
+class S3ResourceRetrieverTest {
 
   private val documentStoreService: DocumentStoreService = mock()
-  private val sarResourceRetriever = SarResourceRetriever(documentStoreService)
+  private val s3ResourceRetriever = S3ResourceRetriever(documentStoreService)
   private val documentKey = "${UUID.randomUUID()}/wiremock-test-service/image1234.jpg"
   private val url = URI("http://sar-inline-attachments/$documentKey").toURL()
 
@@ -32,7 +32,7 @@ class SarResourceRetrieverTest {
     whenever(documentStoreService.getInlineAttachment(documentKey))
       .thenReturn(expectedBytes)
 
-    sarResourceRetriever.getInputStreamByUrl(url)?.use { inputStream ->
+    s3ResourceRetriever.getInputStreamByUrl(url)?.use { inputStream ->
       BufferedReader(InputStreamReader(inputStream)).use { reader ->
         assertThat(reader.readText()).isEqualTo("Hello world!")
       }
@@ -54,7 +54,7 @@ class SarResourceRetrieverTest {
     whenever(documentStoreService.getInlineAttachment(documentKey))
       .thenThrow(expected)
 
-    val actual = assertThrows<Exception> { sarResourceRetriever.getInputStreamByUrl(url) }
+    val actual = assertThrows<Exception> { s3ResourceRetriever.getInputStreamByUrl(url) }
 
     assertThat(actual).isEqualTo(expected)
   }

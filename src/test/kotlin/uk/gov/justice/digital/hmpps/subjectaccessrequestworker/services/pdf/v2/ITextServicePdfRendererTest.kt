@@ -28,9 +28,9 @@ class ITextServicePdfRendererTest {
 
   private val subjectAccessRequest: SubjectAccessRequest = mock()
   private val documentStoreService: DocumentStoreService = mock()
-  private val sarResourceRetriever: SarResourceRetriever = SarResourceRetriever(documentStoreService)
+  private val s3ResourceRetriever: S3ResourceRetriever = S3ResourceRetriever(documentStoreService)
 
-  private val renderer = ITextServicePdfRenderer(sarResourceRetriever)
+  private val renderer = ITextServicePdfRenderer(s3ResourceRetriever)
 
   @BeforeEach
   fun setup() {

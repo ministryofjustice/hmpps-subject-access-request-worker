@@ -85,7 +85,7 @@ class PdfServiceTest {
   lateinit var processingEventCaptor: ArgumentCaptor<ProcessingEvent>
 
   @Mock
-  private lateinit var sarResourceRetriever: SarResourceRetriever
+  private lateinit var s3ResourceRetriever: S3ResourceRetriever
 
   private lateinit var pdfService: PdfService
   private lateinit var pdfRenderRequest: PdfRenderRequest
@@ -120,7 +120,7 @@ class PdfServiceTest {
       dateService = dateService,
       attachmentsPdfService = attachmentsPdfService,
       telemetryClient = telemetryClient,
-      servicePdfRenderer = ITextServicePdfRenderer(sarResourceRetriever),
+      servicePdfRenderer = ITextServicePdfRenderer(s3ResourceRetriever),
       subjectAccessRequestService = subjectAccessRequestService,
     )
 
@@ -415,7 +415,7 @@ class PdfServiceTest {
         dateService = dateService,
         attachmentsPdfService = attachmentsPdfService,
         telemetryClient = telemetryClient,
-        servicePdfRenderer = ITextServicePdfRenderer(sarResourceRetriever),
+        servicePdfRenderer = ITextServicePdfRenderer(s3ResourceRetriever),
         subjectAccessRequestService = subjectAccessRequestService,
       )
 
