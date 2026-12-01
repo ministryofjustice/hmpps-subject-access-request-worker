@@ -8,10 +8,14 @@ import com.github.tomakehurst.wiremock.client.WireMock.post
 import com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
+import net.javacrumbs.shedlock.core.LockConfiguration
+import net.javacrumbs.shedlock.core.LockProvider
+import net.javacrumbs.shedlock.core.SimpleLock
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.time.Duration
+import java.util.Optional
 import java.util.UUID
 
 /**
@@ -30,7 +34,20 @@ class InternalServiceSlackAlertServiceTest {
     slack.stop()
   }
 
-  private fun alertService(cooldown: Duration = Duration.ofMinutes(15)) = InternalServiceSlackAlertService(slack.baseUrl(), "test-token", listOf("HAAR_CHANNEL"), "sar-worker", "test", cooldown)
+  // Locks are held until they expire, like the JDBC provider shared between pods.
+  private class InMemoryLockProvider : LockProvider {
+    private val held = mutableSetOf<String>()
+    override fun lock(lockConfiguration: LockConfiguration): Optional<SimpleLock> = if (held.add(lockConfiguration.name)) {
+      Optional.of(SimpleLock { })
+    } else {
+      Optional.empty()
+    }
+  }
+
+  private fun alertService(
+    cooldown: Duration = Duration.ofMinutes(15),
+    lockProvider: LockProvider = InMemoryLockProvider(),
+  ) = InternalServiceSlackAlertService(slack.baseUrl(), "test-token", listOf("HAAR_CHANNEL"), "sar-worker", "test", cooldown, lockProvider)
 
   private fun stubSlack() = slack.stubFor(post(urlEqualTo("/chat.postMessage")).willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""{"ok":true}""")))
 
@@ -111,5 +128,26 @@ class InternalServiceSlackAlertServiceTest {
     alerts.sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "test-service")
 
     slack.verify(2, postRequestedFor(urlEqualTo("/chat.postMessage")))
+  }
+
+  @Test
+  fun `should share the cooldown between instances using the same lock provider`() {
+    stubSlack()
+    val lockProvider = InMemoryLockProvider()
+
+    alertService(lockProvider = lockProvider).sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "test-service")
+    alertService(lockProvider = lockProvider).sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "test-service")
+
+    slack.verify(1, postRequestedFor(urlEqualTo("/chat.postMessage")))
+  }
+
+  @Test
+  fun `should still send the alert when the lock cannot be acquired`() {
+    stubSlack()
+    val failingLockProvider = LockProvider { throw IllegalStateException("database unavailable") }
+
+    alertService(lockProvider = failingLockProvider).sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "test-service")
+
+    slack.verify(1, postRequestedFor(urlEqualTo("/chat.postMessage")))
   }
 }
