@@ -29,7 +29,7 @@ class InternalServiceSlackAlertService(
    */
   fun sendServiceCallFailedAlert(destination: String, operation: String, requestId: UUID?, serviceName: String?) {
     if (!shouldSend(destination, operation, serviceName)) {
-      log.info(
+      log.debug(
         "suppressing service call failed alert within cooldown {}: destination={}, operation={}, serviceName={}, requestId={}",
         cooldown,
         destination,
