@@ -11,6 +11,7 @@ import com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.time.Duration
 import java.util.UUID
 
 /**
@@ -29,13 +30,16 @@ class InternalServiceSlackAlertServiceTest {
     slack.stop()
   }
 
+  private fun alertService(cooldown: Duration = Duration.ofMinutes(15)) = InternalServiceSlackAlertService(slack.baseUrl(), "test-token", listOf("HAAR_CHANNEL"), "sar-worker", "test", cooldown)
+
+  private fun stubSlack() = slack.stubFor(post(urlEqualTo("/chat.postMessage")).willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""{"ok":true}""")))
+
   @Test
   fun `should pass configured values through to the shared Slack alert sender`() {
     val requestId = UUID.randomUUID()
     slack.stubFor(post(urlEqualTo("/chat.postMessage")).willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""{"ok":true}""")))
 
-    InternalServiceSlackAlertService(slack.baseUrl(), "test-token", listOf("HAAR_CHANNEL"), "sar-worker", "test")
-      .sendServiceCallFailedAlert("SAR HTML renderer", "render", requestId, "test-service")
+    alertService().sendServiceCallFailedAlert("SAR HTML renderer", "render", requestId, "test-service")
 
     slack.verify(
       1,
@@ -71,5 +75,41 @@ class InternalServiceSlackAlertServiceTest {
         .withRequestBody(matchingJsonPath("$.blocks[1].text.text", equalTo("*Call to Document API failed:* POST /documents/{id}")))
         .withRequestBody(matchingJsonPath("$.blocks[1].fields[3].text", equalTo("*SAR ID*\n$requestId"))),
     )
+  }
+
+  @Test
+  fun `should send only one alert for the same failure within the cooldown`() {
+    stubSlack()
+    val alerts = alertService()
+
+    alerts.sendServiceCallFailedAlert("SAR HTML renderer", "render", UUID.randomUUID(), "test-service")
+    alerts.sendServiceCallFailedAlert("SAR HTML renderer", "render", UUID.randomUUID(), "test-service")
+
+    slack.verify(1, postRequestedFor(urlEqualTo("/chat.postMessage")))
+  }
+
+  @Test
+  fun `should send separate alerts for different destinations operations and services`() {
+    stubSlack()
+    val alerts = alertService()
+
+    alerts.sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "test-service")
+    alerts.sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "other-service")
+    alerts.sendServiceCallFailedAlert("SAR HTML renderer", "summary", null, "test-service")
+    alerts.sendServiceCallFailedAlert("Document API", "render", null, "test-service")
+    alerts.sendServiceCallFailedAlert("Document API", "render", null, null)
+
+    slack.verify(5, postRequestedFor(urlEqualTo("/chat.postMessage")))
+  }
+
+  @Test
+  fun `should not limit alerts when the cooldown is zero`() {
+    stubSlack()
+    val alerts = alertService(Duration.ZERO)
+
+    alerts.sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "test-service")
+    alerts.sendServiceCallFailedAlert("SAR HTML renderer", "render", null, "test-service")
+
+    slack.verify(2, postRequestedFor(urlEqualTo("/chat.postMessage")))
   }
 }

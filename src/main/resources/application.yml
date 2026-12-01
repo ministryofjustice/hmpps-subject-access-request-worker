@@ -8,6 +8,8 @@ slack:
   bot:
     auth: ${SAR_SLACK_BOT_AUTH_TOKEN}
     dev-help-channel-id: ${DEV_HELP_SLACK_CHANNEL_ID}
+    notification-cooldown:
+      service-call-failed: ${SLACK_SERVICE_CALL_FAILED_NOTIFICATION_COOLDOWN:15m}
 
 spring:
   application:
