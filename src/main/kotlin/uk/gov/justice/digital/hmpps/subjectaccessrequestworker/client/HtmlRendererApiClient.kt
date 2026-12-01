@@ -30,6 +30,7 @@ class HtmlRendererApiClient(
 
   private companion object {
     private val log = LoggerFactory.getLogger(this::class.java)
+    // Heuristic: these generic renderer codes usually mean the renderer already alerted via the API, but that is not guaranteed.
     private val RENDERER_REPORTED_ERROR_CODES = setOf(HTML_RENDERER_RETRY_EXHAUSTED, HTML_RENDERER_NON_RETRYABLE_ERROR)
   }
 
