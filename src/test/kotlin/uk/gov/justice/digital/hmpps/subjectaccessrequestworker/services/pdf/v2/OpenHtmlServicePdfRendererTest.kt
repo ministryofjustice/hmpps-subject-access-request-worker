@@ -25,6 +25,7 @@ class OpenHtmlServicePdfRendererTest {
   private lateinit var renderer: OpenHtmlServicePdfRenderer
 
   private val subjectAccessRequest: SubjectAccessRequest = mock()
+  private val pdfResourceResolverFactory: PdfResourceResolverFactory = mock()
   private lateinit var tempDirectoryService: TempDirectoryService
 
   lateinit var pdfRenderRequest: PdfRenderRequest
@@ -32,7 +33,7 @@ class OpenHtmlServicePdfRendererTest {
   @BeforeEach
   fun setup() {
     tempDirectoryService = TempDirectoryService(tempDir)
-    renderer = OpenHtmlServicePdfRenderer(tempDirectoryService)
+    renderer = OpenHtmlServicePdfRenderer(tempDirectoryService, pdfResourceResolverFactory)
     whenever(subjectAccessRequest.id).thenReturn(UUID.randomUUID())
     whenever(subjectAccessRequest.nomisId).thenReturn("A1234BC")
 

@@ -15,17 +15,19 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.newD
 import java.io.InputStream
 import java.nio.file.Path
 
-class ITextServicePdfRenderer : ServicePdfRenderer {
-
-  companion object {
-    private val converterProperties: ConverterProperties = ConverterProperties()
-  }
+class ITextServicePdfRenderer(
+  private val pdfResourceResolverFactory: PdfResourceResolverFactory,
+) : ServicePdfRenderer {
 
   override suspend fun generateServicePdf(
     pdfRenderRequest: PdfRenderRequest,
     servicePdfPath: Path,
     serviceHtml: InputStream,
   ) {
+    val converterProperties: ConverterProperties = ConverterProperties().apply {
+      resourceRetriever = pdfResourceResolverFactory.createIResourceRetrieverFor(pdfRenderRequest.subjectAccessRequest)
+    }
+
     createWritablePdfDocument(output = servicePdfPath).use { pdf ->
       newDocument(pdf).use { document ->
         pdf.addEventHandler(
@@ -44,7 +46,9 @@ class ITextServicePdfRenderer : ServicePdfRenderer {
             is Image -> document.add(element)
             is HtmlPageBreak -> document.add(AreaBreak(AreaBreakType.NEXT_PAGE))
             else -> {
-              throw SubjectAccessRequestException("Unsupported element type found ${element.javaClass}")
+              throw SubjectAccessRequestException(
+                "Unsupported element type found ${element.javaClass}, SAR ${pdfRenderRequest.subjectAccessRequest.id}",
+              )
             }
           }
         }

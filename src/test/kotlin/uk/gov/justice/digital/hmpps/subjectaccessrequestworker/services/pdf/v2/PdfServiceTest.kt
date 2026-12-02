@@ -61,7 +61,7 @@ import java.io.FileInputStream
 import java.io.InputStream
 import java.nio.file.Path
 import java.time.LocalDate
-import java.util.UUID
+import java.util.*
 import kotlin.io.path.toPath
 
 @ExtendWith(MockitoExtension::class)
@@ -73,6 +73,7 @@ class PdfServiceTest {
   private val telemetryClient: TelemetryClient = Mockito.mock()
   private val requestServiceDetail1: RequestServiceDetail = Mockito.mock()
   private val subjectAccessRequestService: SubjectAccessRequestService = Mockito.mock()
+  private val pdfResourceResolverFactory: PdfResourceResolverFactory = mock()
 
   @TempDir
   lateinit var sarBaseDir: Path
@@ -116,7 +117,7 @@ class PdfServiceTest {
       dateService = dateService,
       attachmentsPdfService = attachmentsPdfService,
       telemetryClient = telemetryClient,
-      servicePdfRenderer = ITextServicePdfRenderer(),
+      servicePdfRenderer = ITextServicePdfRenderer(pdfResourceResolverFactory),
       subjectAccessRequestService = subjectAccessRequestService,
     )
 
@@ -411,7 +412,7 @@ class PdfServiceTest {
         dateService = dateService,
         attachmentsPdfService = attachmentsPdfService,
         telemetryClient = telemetryClient,
-        servicePdfRenderer = ITextServicePdfRenderer(),
+        servicePdfRenderer = ITextServicePdfRenderer(pdfResourceResolverFactory),
         subjectAccessRequestService = subjectAccessRequestService,
       )
 

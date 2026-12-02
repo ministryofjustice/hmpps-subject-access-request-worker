@@ -18,6 +18,7 @@ import java.nio.file.Path
 
 class OpenHtmlServicePdfRenderer(
   private val tempDirectoryService: TempDirectoryService,
+  private val pdfResourceResolverFactory: PdfResourceResolverFactory,
 ) : ServicePdfRenderer {
 
   override suspend fun generateServicePdf(
@@ -32,9 +33,15 @@ class OpenHtmlServicePdfRenderer(
       val tempPath = tempDirectoryService
         .create("${pdfRenderRequest.subjectAccessRequest.id}_openhtml_")
         .resolve("openhtml-service.pdf")
+
+      val fsStreamFactory = pdfResourceResolverFactory.createFSStreamFactoryFor(
+        subjectAccessRequest = pdfRenderRequest.subjectAccessRequest,
+      )
+
       try {
         FileOutputStream(tempPath.toFile()).use { outputStream ->
           PdfRendererBuilder()
+            .useHttpStreamImplementation(fsStreamFactory)
             .useFastMode()
             .withHtmlContent(xhtml, servicePdfPath.parent.toUri().toString())
             .toStream(outputStream)
