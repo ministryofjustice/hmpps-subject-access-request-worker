@@ -9,9 +9,9 @@ import java.io.InputStream
 import java.net.URL
 
 class S3ResourceRetriever(
-  val subjectAccessRequest: SubjectAccessRequest,
-  val documentStoreService: DocumentStoreService,
-  val inlineAttachmentUrlValidator: InlineAttachmentUrlValidator,
+  private val subjectAccessRequest: SubjectAccessRequest,
+  private val documentStoreService: DocumentStoreService,
+  private val inlineAttachmentUrlValidator: InlineAttachmentUrlValidator,
 ) : DefaultResourceRetriever() {
 
   companion object {
@@ -40,6 +40,4 @@ class S3ResourceRetriever(
   }
 
   private fun URL.inlineAttachmentDocumentKey(): String = this.path.removePrefix("/")
-
-  override fun getByteArrayByUrl(url: URL?): ByteArray? = super.getByteArrayByUrl(url)
 }

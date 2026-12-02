@@ -57,7 +57,7 @@ class S3fsStreamFactory(
 
   class InlineAttachmentFsStream(val inputStream: InputStream) : FSStream {
     override fun getStream(): InputStream? = inputStream
-    override fun getReader(): Reader? = InputStreamReader(inputStream)
+    override fun getReader(): Reader? = InputStreamReader(inputStream, Charsets.UTF_8)
     override fun equals(other: Any?): Boolean {
       if (this === other) return true
       if (javaClass != other?.javaClass) return false

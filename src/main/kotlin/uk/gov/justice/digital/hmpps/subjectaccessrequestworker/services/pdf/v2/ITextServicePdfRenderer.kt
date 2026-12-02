@@ -16,7 +16,7 @@ import java.io.InputStream
 import java.nio.file.Path
 
 class ITextServicePdfRenderer(
-  val pdfResourceResolverFactory: PdfResourceResolverFactory,
+  private val pdfResourceResolverFactory: PdfResourceResolverFactory,
 ) : ServicePdfRenderer {
 
   override suspend fun generateServicePdf(

@@ -207,8 +207,6 @@ class DocumentStoreService(
     return total
   }
 
-  private suspend fun getResponseAsInputStream(response: GetObjectResponse) = response.body
-    ?.toByteArray() ?: ByteArray(0)
   private suspend fun getResponseAsByteArray(response: GetObjectResponse) = response.body
     ?.toByteArray() ?: ByteArray(0).also { log.info("getResponseAsByteArray empty byte array case") }
 

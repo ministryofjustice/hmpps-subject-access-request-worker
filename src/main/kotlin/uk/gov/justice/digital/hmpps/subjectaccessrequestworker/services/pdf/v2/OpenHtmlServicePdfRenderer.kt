@@ -41,7 +41,6 @@ class OpenHtmlServicePdfRenderer(
       try {
         FileOutputStream(tempPath.toFile()).use { outputStream ->
           PdfRendererBuilder()
-            .useProtocolsStreamImplementation(fsStreamFactory)
             .useHttpStreamImplementation(fsStreamFactory)
             .useFastMode()
             .withHtmlContent(xhtml, servicePdfPath.parent.toUri().toString())
