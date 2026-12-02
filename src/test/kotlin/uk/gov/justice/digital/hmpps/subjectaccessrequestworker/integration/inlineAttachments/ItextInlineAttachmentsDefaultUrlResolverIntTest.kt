@@ -21,7 +21,7 @@ class ItextInlineAttachmentsDefaultUrlResolverIntTest : BaseProcessorInlineAttac
   override val referencePdfBaseDir: String = "${REFERENCE_PDF_BASE_DIR}/itext"
 
   @Test
-  fun `should render the expected PDF using the S3 PDF URI retriever when HTML contains embedded inline attachments`() = runBlocking {
+  fun `should render the expected PDF using the default PDF URI retriever when HTML contains embedded inline attachments`() = runBlocking {
     val serviceConfig = createServiceConfiguration(
       serviceName = "hmpps-managing-prisoner-apps-api",
       label = "Managing prisoner applications",
