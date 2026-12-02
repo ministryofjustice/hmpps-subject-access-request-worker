@@ -43,7 +43,10 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAcc
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.TempDirectoryService
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.PdfRenderRequest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.PdfService
+import org.springframework.util.unit.DataSize
+import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -127,6 +130,8 @@ class ReportServiceImplTest {
       tempDirectoryService,
       telemetryClient,
       internalServiceSlackAlertService,
+      DataSize.ofBytes(10),
+      Duration.ofMinutes(15),
     )
     subjectAccessRequest.services.clear()
   }
@@ -204,6 +209,74 @@ class ReportServiceImplTest {
       thenEventTrackedForRenderRequestCompleted(unsuspendedServiceConfigFour)
       thenEventTrackedForSubmitRenderRequest(unsuspendedServiceConfigSix)
       thenEventTrackedForRenderRequestCompleted(unsuspendedServiceConfigSix)
+    }
+  }
+
+  @Nested
+  inner class PdfAlertScenarios {
+
+    private fun givenReportGenerated(): Unit = runBlocking {
+      whenever(prisonApiClient.getOffenderName(subjectAccessRequest, subjectAccessRequest.nomisId!!))
+        .thenReturn("Clive")
+      whenever(pdfService.renderSubjectAccessRequestPdf(pdfRenderRequest)).thenReturn(reportPdfPath)
+      whenever(documentStoreService.purgeCache(subjectAccessRequest)).thenReturn(1)
+    }
+
+    private fun verifyReportCompleted(): Unit = runBlocking {
+      verify(documentStorageClient).storeDocument(subjectAccessRequest, reportPdfPath)
+      verify(documentStoreService).purgeCache(subjectAccessRequest)
+      verify(subjectAccessRequestService).validateAllServicesRendered(subjectAccessRequest.id)
+      verify(subjectAccessRequestService)
+        .requireSubjectAccessRequestNotCancelled(subjectAccessRequest, ProcessingEvent.STORE_DOCUMENT)
+      verify(prisonApiClient).getOffenderName(subjectAccessRequest, subjectAccessRequest.nomisId!!)
+      verify(pdfService).renderSubjectAccessRequestPdf(pdfRenderRequest)
+      thenEventTrackedForServicesSelected("")
+    }
+
+    @Test
+    fun `should alert when the pdf exceeds the max size`(): Unit = runBlocking {
+      givenReportGenerated()
+      Files.createDirectories(reportDirPath)
+      Files.write(reportPdfPath, ByteArray(20))
+
+      service.generateReport(subjectAccessRequest)
+
+      verify(internalServiceSlackAlertService).sendServiceCallFailedAlert(
+        destination = "SAR PDF generation",
+        operation = "PDF size exceeded 10B",
+        requestId = subjectAccessRequest.id,
+        serviceName = null,
+      )
+      verifyReportCompleted()
+    }
+
+    @Test
+    fun `should alert when pdf generation exceeds the max time`(): Unit = runBlocking {
+      givenReportGenerated()
+      service = ReportServiceImpl(
+        htmlRendererApiClient,
+        prisonApiClient,
+        probationApiClient,
+        documentStorageClient,
+        documentStoreService,
+        pdfService,
+        subjectAccessRequestService,
+        tempDirectoryService,
+        telemetryClient,
+        internalServiceSlackAlertService,
+        DataSize.ofBytes(10),
+        Duration.ZERO,
+      )
+
+      service.generateReport(subjectAccessRequest)
+
+      verify(internalServiceSlackAlertService).sendServiceCallFailedAlert(
+        destination = "SAR PDF generation",
+        operation = "PDF generation exceeded PT0S",
+        requestId = subjectAccessRequest.id,
+        serviceName = null,
+      )
+      verifyReportCompleted()
     }
   }
 

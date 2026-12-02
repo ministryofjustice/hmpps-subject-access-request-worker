@@ -17,6 +17,7 @@ import org.springframework.web.reactive.function.client.WebClient
 import reactor.core.publisher.Mono
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.alerting.InternalServiceSlackAlertService
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.config.WebClientConfiguration
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.SubjectAccessRequestDocumentStoreConflictException
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.SubjectAccessRequestRetryExhaustedException
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.utils.WebClientErrorResponseService
@@ -42,6 +43,19 @@ class DocumentStorageClientTest {
 
     assertThat(attempts.get()).isEqualTo(2)
     verify(alerts).sendDocumentApiCallFailedAlert("POST /documents/SUBJECT_ACCESS_REQUEST_REPORT/{id}", request.id)
+  }
+
+  @Test
+  fun `should alert with conflict operation when the document already exists`() {
+    val client = client { ClientResponse.create(HttpStatus.CONFLICT).build() }
+
+    assertThrows<SubjectAccessRequestDocumentStoreConflictException> { client.storeDocument(request, Files.createFile(directory.resolve("report.pdf"))) }
+
+    assertThat(attempts.get()).isEqualTo(1)
+    verify(alerts).sendDocumentApiCallFailedAlert(
+      "POST /documents/SUBJECT_ACCESS_REQUEST_REPORT/{id} (409 conflict, document already exists)",
+      request.id,
+    )
   }
 
   @Test

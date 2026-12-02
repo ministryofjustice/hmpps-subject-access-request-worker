@@ -4,7 +4,9 @@ import com.microsoft.applicationinsights.TelemetryClient
 import kotlinx.coroutines.CancellationException
 import org.apache.commons.lang3.StringUtils.isNotEmpty
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
+import org.springframework.util.unit.DataSize
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.alerting.InternalServiceSlackAlertService
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.client.DocumentStorageClient
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.client.HtmlRendererApiClient
@@ -27,6 +29,10 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.Temp
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.PdfRenderRequest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.PdfService
 import java.nio.file.Path
+import java.time.Duration
+import kotlin.io.path.fileSize
+import kotlin.time.measureTimedValue
+import kotlin.time.toJavaDuration
 
 /**
  * New world configuration worker delegates rendering service html to html-renderer service.
@@ -43,6 +49,8 @@ class ReportServiceImpl(
   private val tempDirectoryService: TempDirectoryService,
   private val telemetryClient: TelemetryClient,
   private val internalServiceSlackAlertService: InternalServiceSlackAlertService,
+  @param:Value("\${alerts.pdf.max-size:50MB}") private val pdfMaxSize: DataSize,
+  @param:Value("\${alerts.pdf.max-generation-time:15m}") private val pdfMaxGenerationTime: Duration,
 ) : ReportService {
 
   private companion object {
@@ -62,7 +70,8 @@ class ReportServiceImpl(
       subjectName = subjectName,
       reportDir = tempDirectoryService.create("${subjectAccessRequest.id}_"),
     ).use {
-      val pdfPath = pdfService.renderSubjectAccessRequestPdf(it)
+      val (pdfPath, elapsed) = measureTimedValue { pdfService.renderSubjectAccessRequestPdf(it) }
+      alertIfPdfTooSlowOrTooLarge(subjectAccessRequest, pdfPath, elapsed.toJavaDuration())
       storeDocument(subjectAccessRequest, pdfPath)
       purgeCache(subjectAccessRequest)
       log.info("subject access request ${subjectAccessRequest.id} completed successfully")
@@ -133,6 +142,37 @@ class ReportServiceImpl(
     } catch (e: Exception) {
       log.error("failed to purge cache for subject access request {}", subjectAccessRequest.id, e)
       alertPurgeFailed(subjectAccessRequest)
+    }
+  }
+
+  private fun alertIfPdfTooSlowOrTooLarge(subjectAccessRequest: SubjectAccessRequest, pdfPath: Path, elapsed: Duration) {
+    if (elapsed > pdfMaxGenerationTime) {
+      log.warn("pdf generation for {} took {} exceeding threshold {}", subjectAccessRequest.id, elapsed, pdfMaxGenerationTime)
+      sendPdfAlert(subjectAccessRequest, "PDF generation exceeded $pdfMaxGenerationTime")
+    }
+
+    val size = try {
+      pdfPath.fileSize()
+    } catch (e: Exception) {
+      log.warn("unable to determine pdf size for {}", subjectAccessRequest.id, e)
+      return
+    }
+    if (size > pdfMaxSize.toBytes()) {
+      log.warn("pdf for {} is {} bytes exceeding threshold {}", subjectAccessRequest.id, size, pdfMaxSize)
+      sendPdfAlert(subjectAccessRequest, "PDF size exceeded $pdfMaxSize")
+    }
+  }
+
+  private fun sendPdfAlert(subjectAccessRequest: SubjectAccessRequest, operation: String) {
+    try {
+      internalServiceSlackAlertService.sendServiceCallFailedAlert(
+        destination = "SAR PDF generation",
+        operation = operation,
+        requestId = subjectAccessRequest.id,
+        serviceName = null,
+      )
+    } catch (e: Exception) {
+      log.error("failed to send pdf alert for {}", subjectAccessRequest.id, e)
     }
   }
 
