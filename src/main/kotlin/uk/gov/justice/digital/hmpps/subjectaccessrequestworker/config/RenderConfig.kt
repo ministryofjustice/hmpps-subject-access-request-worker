@@ -1,5 +1,6 @@
 package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.config
 
+import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -15,6 +16,10 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.S
 
 @Configuration
 class RenderConfig {
+
+  companion object {
+    private val log = LoggerFactory.getLogger(this::class.java)
+  }
 
   @Bean
   fun servicePdfRenderer(
@@ -33,7 +38,9 @@ class RenderConfig {
     havingValue = "default",
     matchIfMissing = true,
   )
-  fun defaultPdfResourceResolverFactory(): PdfResourceResolverFactory = DefaultPdfResourceResolverFactory()
+  fun defaultPdfResourceResolverFactory(): PdfResourceResolverFactory = DefaultPdfResourceResolverFactory().also {
+    log.info("configured application-pdf-uri-retriever: {}", it::class.simpleName)
+  }
 
   @Bean
   @ConditionalOnProperty(
@@ -45,7 +52,12 @@ class RenderConfig {
   fun s3PdfResourceResolverFactory(
     documentStoreService: DocumentStoreService,
     inlineAttachmentUrlValidator: InlineAttachmentUrlValidator,
-  ): PdfResourceResolverFactory = S3PdfResourceResolverFactory(documentStoreService, inlineAttachmentUrlValidator)
+  ): PdfResourceResolverFactory = S3PdfResourceResolverFactory(
+    documentStoreService,
+    inlineAttachmentUrlValidator,
+  ).also {
+    log.info("configured application-pdf-uri-retriever: {}", it::class.simpleName)
+  }
 
   @Bean
   fun inlineAttachmentUrlValidator() = InlineAttachmentUrlValidator()
