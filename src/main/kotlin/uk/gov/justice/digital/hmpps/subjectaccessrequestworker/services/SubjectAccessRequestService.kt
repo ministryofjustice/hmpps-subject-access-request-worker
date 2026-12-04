@@ -42,11 +42,11 @@ class SubjectAccessRequestService(
   @Transactional
   fun updateClaimDateTimeAndClaimAttemptsIfBeforeThreshold(
     id: UUID,
-  ) = subjectAccessRequestRepository.updateClaimDateTimeAndClaimAttemptsIfBeforeThreshold(
+  ): Boolean = subjectAccessRequestRepository.updateClaimDateTimeAndClaimAttemptsIfBeforeThreshold(
     id,
     LocalDateTime.now().minusMinutes(claimThresholdMins),
     LocalDateTime.now(),
-  )
+  ) == 1
 
   @Transactional
   fun requireSubjectAccessRequestNotCancelled(

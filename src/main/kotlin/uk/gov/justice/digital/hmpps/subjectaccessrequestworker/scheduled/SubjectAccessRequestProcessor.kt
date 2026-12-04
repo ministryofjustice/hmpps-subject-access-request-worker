@@ -1,6 +1,8 @@
 package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.scheduled
 
 import com.microsoft.applicationinsights.TelemetryClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.apache.commons.lang3.time.StopWatch
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
@@ -62,7 +64,14 @@ class SubjectAccessRequestProcessor(
   private suspend fun processRequest(subjectAccessRequest: SubjectAccessRequest, stopWatch: StopWatch) {
     stopWatch.start()
 
-    subjectAccessRequestService.updateClaimDateTimeAndClaimAttemptsIfBeforeThreshold(subjectAccessRequest.id)
+    val claimSuccessful = withContext(Dispatchers.IO) {
+      subjectAccessRequestService.updateClaimDateTimeAndClaimAttemptsIfBeforeThreshold(subjectAccessRequest.id)
+    }
+
+    if (!claimSuccessful) {
+      return
+    }
+
     reportClaimedEvent(subjectAccessRequest)
     log.info(
       "report claimed with ID {} (case reference {})",

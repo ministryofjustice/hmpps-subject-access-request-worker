@@ -91,6 +91,11 @@ class SubjectAccessRequestProcessorTest {
     @Test
     fun `should generate report for available unclaimed request`() = runTest {
       whenever(subjectAccessRequestService.findUnclaimed()).thenReturn(listOf(sampleSAR))
+      whenever(
+        subjectAccessRequestService.updateClaimDateTimeAndClaimAttemptsIfBeforeThreshold(
+          sampleSAR.id,
+        ),
+      ).thenReturn(true)
 
       subjectAccessRequestProcessor.execute()
 
@@ -149,6 +154,11 @@ class SubjectAccessRequestProcessorTest {
     fun `should raise expected alert when reportService throws an exception`() = runTest {
       val rootCause = RuntimeException("findUnclaimed error")
       whenever(subjectAccessRequestService.findUnclaimed()).thenReturn(listOf(sampleSAR))
+      whenever(
+        subjectAccessRequestService.updateClaimDateTimeAndClaimAttemptsIfBeforeThreshold(
+          sampleSAR.id,
+        ),
+      ).thenReturn(true)
       whenever(reportService.generateReport(sampleSAR)).thenThrow(rootCause)
 
       subjectAccessRequestProcessor.execute()
@@ -169,6 +179,11 @@ class SubjectAccessRequestProcessorTest {
     fun `should raise expected alert when updateStatus throws an exception`() = runTest {
       val rootCause = RuntimeException("findUnclaimed error")
       whenever(subjectAccessRequestService.findUnclaimed()).thenReturn(listOf(sampleSAR))
+      whenever(
+        subjectAccessRequestService.updateClaimDateTimeAndClaimAttemptsIfBeforeThreshold(
+          sampleSAR.id,
+        ),
+      ).thenReturn(true)
       whenever(subjectAccessRequestService.completeRequest(sampleSAR)).thenThrow(rootCause)
 
       subjectAccessRequestProcessor.execute()
@@ -190,6 +205,11 @@ class SubjectAccessRequestProcessorTest {
     fun `should throw exception if complete request is unsuccessful`() = runTest {
       whenever(subjectAccessRequestService.findUnclaimed())
         .thenReturn(listOf(sampleSAR))
+      whenever(
+        subjectAccessRequestService.updateClaimDateTimeAndClaimAttemptsIfBeforeThreshold(
+          sampleSAR.id,
+        ),
+      ).thenReturn(true)
 
       doThrow(
         FatalSubjectAccessRequestException(
@@ -217,6 +237,25 @@ class SubjectAccessRequestProcessorTest {
       assertThat(actual.subjectAccessRequest).isEqualTo(sampleSAR)
 
       verifyTelemetryEvents(sampleSAR, REQUEST_CLAIMED.name)
+    }
+
+    @Test
+    fun `should do nothing when find unclaimed returns a request but claim request is unsuccessful`() = runTest {
+      whenever(subjectAccessRequestService.findUnclaimed())
+        .thenReturn(listOf(sampleSAR))
+      whenever(
+        subjectAccessRequestService.updateClaimDateTimeAndClaimAttemptsIfBeforeThreshold(
+          sampleSAR.id,
+        ),
+      ).thenReturn(false)
+
+      subjectAccessRequestProcessor.execute()
+
+      verify(subjectAccessRequestService, times(1)).findUnclaimed()
+      verify(subjectAccessRequestService, times(1)).updateClaimDateTimeAndClaimAttemptsIfBeforeThreshold(sampleSAR.id)
+
+      verifyNoInteractions(reportService, alertsService)
+      verifyNoMoreInteractions(subjectAccessRequestService)
     }
   }
 
