@@ -18,4 +18,17 @@ class InternalServiceSlackAlertService(
   fun sendServiceCallFailedAlert(destination: String, operation: String, requestId: UUID?, serviceName: String?) {
     sender.sendServiceCallFailedAlert(destination, operation, requestId, serviceName)
   }
+
+  fun sendDocumentApiCallFailedAlert(operation: String, requestId: UUID?) {
+    sender.sendAlert(
+      title = "Subject Access Request: Document API Call Failed",
+      icon = ":warning:",
+      description = "*Call to Document API failed:* $operation",
+      fields = listOfNotNull(
+        "Operation" to operation,
+        requestId?.let { "SAR ID" to it.toString() },
+      ).toMap(),
+      footer = "Please investigate the Document API and service logs.",
+    )
+  }
 }

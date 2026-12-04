@@ -41,7 +41,7 @@ class DocumentStorageClientTest {
     assertThrows<SubjectAccessRequestRetryExhaustedException> { client.storeDocument(request, Files.createFile(directory.resolve("report.pdf"))) }
 
     assertThat(attempts.get()).isEqualTo(2)
-    verify(alerts).sendServiceCallFailedAlert("Document API", "POST /documents/SUBJECT_ACCESS_REQUEST_REPORT/{id}", request.id, null)
+    verify(alerts).sendDocumentApiCallFailedAlert("POST /documents/SUBJECT_ACCESS_REQUEST_REPORT/{id}", request.id)
   }
 
   @Test
