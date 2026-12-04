@@ -43,11 +43,9 @@ class DocumentStorageClient(
       val postDocumentResponse = executeStoreDocumentRequest(subjectAccessRequest, bodyFilePath)
       return verifyUploadedFileSize(postDocumentResponse, subjectAccessRequest, expectedSize)
     } catch (ex: SubjectAccessRequestException) {
-      internalServiceSlackAlertService.sendServiceCallFailedAlert(
-        destination = "Document API",
+      internalServiceSlackAlertService.sendDocumentApiCallFailedAlert(
         operation = "POST $UPLOAD_DOCUMENT_PATH/{id}",
         requestId = subjectAccessRequest.id,
-        serviceName = null,
       )
       throw ex
     }

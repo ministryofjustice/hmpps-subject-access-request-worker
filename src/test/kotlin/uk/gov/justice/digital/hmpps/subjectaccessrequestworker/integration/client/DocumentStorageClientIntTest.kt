@@ -402,11 +402,9 @@ class DocumentStorageClientIntTest(
   }
 
   private fun verifyUploadAlert() {
-    verify(internalServiceSlackAlertService).sendServiceCallFailedAlert(
-      "Document API",
+    verify(internalServiceSlackAlertService).sendDocumentApiCallFailedAlert(
       "POST /documents/SUBJECT_ACCESS_REQUEST_REPORT/{id}",
       subjectAccessRequestId,
-      null,
     )
   }
 
