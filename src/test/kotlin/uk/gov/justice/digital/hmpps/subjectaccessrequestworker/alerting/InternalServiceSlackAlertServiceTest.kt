@@ -46,12 +46,30 @@ class InternalServiceSlackAlertServiceTest {
           matchingJsonPath(
             "$.text",
             equalTo(
-              "Subject Access Request: Internal Service Call Failed\nEnvironment: test\nSource: sar-worker\n" +
+              "Subject Access Request: Internal Service Call Failed\nCall to SAR HTML renderer failed: render\nEnvironment: test\nSource: sar-worker\n" +
                 "Destination: SAR HTML renderer\nOperation: render\nSAR ID: $requestId\nService: test-service\n" +
                 "Please investigate the service logs.",
             ),
           ),
         ),
+    )
+  }
+
+  @Test
+  fun `should send Document API alert`() {
+    val requestId = UUID.randomUUID()
+    slack.stubFor(post(urlEqualTo("/chat.postMessage")).willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""{"ok":true}""")))
+
+    InternalServiceSlackAlertService(slack.baseUrl(), "test-token", listOf("HAAR_CHANNEL"), "sar-worker", "test")
+      .sendDocumentApiCallFailedAlert("POST /documents/{id}", requestId)
+
+    slack.verify(
+      1,
+      postRequestedFor(urlEqualTo("/chat.postMessage"))
+        .withRequestBody(matchingJsonPath("$.channel", equalTo("HAAR_CHANNEL")))
+        .withRequestBody(matchingJsonPath("$.blocks[0].text.text", equalTo("Subject Access Request: Document API Call Failed :warning:")))
+        .withRequestBody(matchingJsonPath("$.blocks[1].text.text", equalTo("*Call to Document API failed:* POST /documents/{id}")))
+        .withRequestBody(matchingJsonPath("$.blocks[1].fields[3].text", equalTo("*SAR ID*\n$requestId"))),
     )
   }
 }
