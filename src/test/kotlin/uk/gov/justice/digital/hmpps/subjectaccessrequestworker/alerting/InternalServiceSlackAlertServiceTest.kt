@@ -82,9 +82,10 @@ class InternalServiceSlackAlertServiceTest {
   @Test
   fun `should send Document API alert`() {
     val requestId = UUID.randomUUID()
-    slack.stubFor(post(urlEqualTo("/chat.postMessage")).willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""{"ok":true}""")))
+    whenever(lockProvider.lock(any())).thenReturn(lockGranted())
+    stubSlack()
 
-    InternalServiceSlackAlertService(slack.baseUrl(), "test-token", listOf("HAAR_CHANNEL"), "sar-worker", "test")
+    alertService()
       .sendDocumentApiCallFailedAlert("POST /documents/{id}", requestId)
 
     slack.verify(
@@ -95,6 +96,54 @@ class InternalServiceSlackAlertServiceTest {
         .withRequestBody(matchingJsonPath("$.blocks[1].text.text", equalTo("*Call to Document API failed:* POST /documents/{id}")))
         .withRequestBody(matchingJsonPath("$.blocks[1].fields[3].text", equalTo("*SAR ID*\n$requestId"))),
     )
+  }
+
+  @Test
+  fun `should not send Document API alert when the lock is held within the cooldown`() {
+    stubSlack()
+    whenever(lockProvider.lock(any())).thenReturn(lockHeldElsewhere())
+
+    alertService().sendDocumentApiCallFailedAlert("POST /documents/{id}", UUID.randomUUID())
+
+    slack.verify(0, postRequestedFor(urlEqualTo("/chat.postMessage")))
+  }
+
+  @Test
+  fun `should request a Document API lock held for the configured cooldown that differs per operation`() {
+    stubSlack()
+    whenever(lockProvider.lock(any())).thenReturn(lockGranted())
+    val alerts = alertService(Duration.ofMinutes(15))
+
+    alerts.sendDocumentApiCallFailedAlert("POST /documents/{id}", UUID.randomUUID())
+    alerts.sendDocumentApiCallFailedAlert("POST /documents/{id}", UUID.randomUUID())
+    alerts.sendDocumentApiCallFailedAlert("GET /documents/{id}", UUID.randomUUID())
+
+    val configs = argumentCaptor<LockConfiguration>().also { verify(lockProvider, times(3)).lock(it.capture()) }.allValues
+    assertThat(configs).allSatisfy {
+      assertThat(it.lockAtMostFor).isEqualTo(Duration.ofMinutes(15))
+      assertThat(it.lockAtLeastFor).isEqualTo(Duration.ofMinutes(15))
+    }
+    assertThat(configs.map { it.name }.distinct()).hasSize(2)
+  }
+
+  @Test
+  fun `should not use a lock for Document API alerts when the cooldown is zero`() {
+    stubSlack()
+
+    alertService(Duration.ZERO).sendDocumentApiCallFailedAlert("POST /documents/{id}", null)
+
+    slack.verify(1, postRequestedFor(urlEqualTo("/chat.postMessage")))
+    verifyNoInteractions(lockProvider)
+  }
+
+  @Test
+  fun `should still send Document API alert when the lock cannot be acquired`() {
+    stubSlack()
+    whenever(lockProvider.lock(any())).thenThrow(IllegalStateException("database unavailable"))
+
+    alertService().sendDocumentApiCallFailedAlert("POST /documents/{id}", null)
+
+    slack.verify(1, postRequestedFor(urlEqualTo("/chat.postMessage")))
   }
 
   @Test

@@ -42,7 +42,20 @@ class InternalServiceSlackAlertService(
     sender.sendServiceCallFailedAlert(destination, operation, requestId, serviceName)
   }
 
+  /**
+   * Limited to one per operation per cooldown period, across all worker pods, in the same way as
+   * [sendServiceCallFailedAlert].
+   */
   fun sendDocumentApiCallFailedAlert(operation: String, requestId: UUID?) {
+    if (!shouldSend(DOCUMENT_API_DESTINATION, operation, null)) {
+      log.debug(
+        "suppressing document api call failed alert within cooldown {}: operation={}, requestId={}",
+        cooldown,
+        operation,
+        requestId,
+      )
+      return
+    }
     sender.sendAlert(
       title = "Subject Access Request: Document API Call Failed",
       icon = ":warning:",
@@ -80,6 +93,7 @@ class InternalServiceSlackAlertService(
   private companion object {
     private const val LOCK_NAME_PREFIX = "worker-service-call-failed-"
     private const val SHEDLOCK_NAME_MAX_LENGTH = 64
+    private const val DOCUMENT_API_DESTINATION = "Document API"
     private val log = LoggerFactory.getLogger(InternalServiceSlackAlertService::class.java)
   }
 }
