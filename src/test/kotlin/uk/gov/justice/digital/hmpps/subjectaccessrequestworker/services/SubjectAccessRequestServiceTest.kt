@@ -8,12 +8,15 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.NullSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.ArgumentCaptor
 import org.mockito.Captor
 import org.mockito.junit.jupiter.MockitoExtension
+import org.mockito.kotlin.any
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.firstValue
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.times
@@ -40,8 +43,7 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAcc
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.TemplateVersion
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.repository.SubjectAccessRequestRepository
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.repository.TemplateVersionRepository
-import java.util.Optional
-import java.util.UUID
+import java.util.*
 
 @ExtendWith(MockitoExtension::class)
 class SubjectAccessRequestServiceTest {
@@ -471,6 +473,41 @@ class SubjectAccessRequestServiceTest {
 
       verify(subjectAccessRequestRepository, times(1)).findById(sar.id)
       verifyNoMoreInteractions(subjectAccessRequestRepository)
+    }
+  }
+
+  @Nested
+  inner class UpdateClaimDateTimeAndClaimAttemptsIfBeforeThreshold {
+
+    @ParameterizedTest
+    @CsvSource(
+      value = [
+        "0  | false",
+        "-1 | false",
+        "1  | true",
+        "99 | false",
+      ],
+      delimiter = '|',
+    )
+    fun `should return expected claimed response`(count: Int, success: Boolean) {
+      val id = UUID.randomUUID()
+      whenever(
+        subjectAccessRequestRepository.updateClaimDateTimeAndClaimAttemptsIfBeforeThreshold(
+          id = eq(id),
+          releaseThreshold = any(),
+          currentTime = any(),
+        ),
+      ).thenReturn(count)
+
+      val actual = service.updateClaimDateTimeAndClaimAttemptsIfBeforeThreshold(id)
+      assertThat(actual).isEqualTo(success)
+
+      verify(subjectAccessRequestRepository, times(1))
+        .updateClaimDateTimeAndClaimAttemptsIfBeforeThreshold(
+          id = eq(id),
+          releaseThreshold = any(),
+          currentTime = any(),
+        )
     }
   }
 }
