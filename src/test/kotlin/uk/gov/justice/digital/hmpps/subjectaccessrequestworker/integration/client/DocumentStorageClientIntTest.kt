@@ -193,7 +193,7 @@ class DocumentStorageClientIntTest(
       times = 1,
       subjectAccessRequestId = subjectAccessRequestId.toString(),
     )
-    verifyUploadAlert()
+    verifyUploadAlert(" (409 conflict, document already exists)")
   }
 
   @ParameterizedTest
@@ -401,9 +401,9 @@ class DocumentStorageClientIntTest(
     verifyFileSizeVerifySuccessTelemetryEvent(subjectAccessRequest, pdfContent)
   }
 
-  private fun verifyUploadAlert() {
+  private fun verifyUploadAlert(operationSuffix: String = "") {
     verify(internalServiceSlackAlertService).sendDocumentApiCallFailedAlert(
-      "POST /documents/SUBJECT_ACCESS_REQUEST_REPORT/{id}",
+      "POST /documents/SUBJECT_ACCESS_REQUEST_REPORT/{id}$operationSuffix",
       subjectAccessRequestId,
     )
   }
