@@ -214,7 +214,7 @@ class InternalServiceSlackAlertServiceTest {
     val requestId = UUID.randomUUID()
     slack.stubFor(post(urlEqualTo("/chat.postMessage")).willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""{"ok":true}""")))
 
-    InternalServiceSlackAlertService(slack.baseUrl(), "test-token", listOf("HAAR_CHANNEL"), "sar-worker", "test")
+    alertService(Duration.ZERO)
       .sendPdfTooLargeAlert(requestId, "60MB", "50MB")
 
     slack.verify(
@@ -230,7 +230,7 @@ class InternalServiceSlackAlertServiceTest {
     val requestId = UUID.randomUUID()
     slack.stubFor(post(urlEqualTo("/chat.postMessage")).willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""{"ok":true}""")))
 
-    InternalServiceSlackAlertService(slack.baseUrl(), "test-token", listOf("HAAR_CHANNEL"), "sar-worker", "test")
+    alertService(Duration.ZERO)
       .sendPdfGenerationTooSlowAlert(requestId, "PT20M", "PT15M")
 
     slack.verify(
