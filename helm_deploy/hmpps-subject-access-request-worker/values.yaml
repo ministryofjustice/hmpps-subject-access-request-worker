@@ -30,6 +30,8 @@ generic-service:
     GOTENBERG_API_URL: "http://hmpps-subject-access-request-worker-gotenberg"
     BACKLOG_REQUEST_PROCESSOR_BACKOFF_THRESHOLD_MINS: 10
     SLACK_SERVICE_CALL_FAILED_NOTIFICATION_COOLDOWN: "15m"
+    ALERT_PDF_MAX_SIZE: "150MB"
+    ALERT_PDF_MAX_GENERATION_TIME: "5m"
 
   namespace_secrets:
     hmpps-subject-access-request-worker:

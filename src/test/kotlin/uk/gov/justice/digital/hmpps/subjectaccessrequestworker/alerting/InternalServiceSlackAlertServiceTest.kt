@@ -208,4 +208,36 @@ class InternalServiceSlackAlertServiceTest {
 
     slack.verify(1, postRequestedFor(urlEqualTo("/chat.postMessage")))
   }
+
+  @Test
+  fun `should send PDF too large alert`() {
+    val requestId = UUID.randomUUID()
+    slack.stubFor(post(urlEqualTo("/chat.postMessage")).willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""{"ok":true}""")))
+
+    InternalServiceSlackAlertService(slack.baseUrl(), "test-token", listOf("HAAR_CHANNEL"), "sar-worker", "test")
+      .sendPdfTooLargeAlert(requestId, "60MB", "50MB")
+
+    slack.verify(
+      1,
+      postRequestedFor(urlEqualTo("/chat.postMessage"))
+        .withRequestBody(matchingJsonPath("$.blocks[0].text.text", equalTo("Subject Access Request: PDF Too Large :warning:")))
+        .withRequestBody(matchingJsonPath("$.blocks[1].text.text", equalTo("*Generated PDF exceeded the size threshold:* 60MB (threshold 50MB)"))),
+    )
+  }
+
+  @Test
+  fun `should send PDF generation too slow alert`() {
+    val requestId = UUID.randomUUID()
+    slack.stubFor(post(urlEqualTo("/chat.postMessage")).willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""{"ok":true}""")))
+
+    InternalServiceSlackAlertService(slack.baseUrl(), "test-token", listOf("HAAR_CHANNEL"), "sar-worker", "test")
+      .sendPdfGenerationTooSlowAlert(requestId, "PT20M", "PT15M")
+
+    slack.verify(
+      1,
+      postRequestedFor(urlEqualTo("/chat.postMessage"))
+        .withRequestBody(matchingJsonPath("$.blocks[0].text.text", equalTo("Subject Access Request: PDF Generation Too Slow :warning:")))
+        .withRequestBody(matchingJsonPath("$.blocks[1].text.text", equalTo("*PDF generation exceeded the time threshold:* PT20M (threshold PT15M)"))),
+    )
+  }
 }

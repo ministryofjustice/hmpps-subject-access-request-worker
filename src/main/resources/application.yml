@@ -13,8 +13,8 @@ slack:
 
 alerts:
   pdf:
-    max-size: ${ALERT_PDF_MAX_SIZE:50MB}
-    max-generation-time: ${ALERT_PDF_MAX_GENERATION_TIME:15m}
+    max-size: ${ALERT_PDF_MAX_SIZE:150MB}
+    max-generation-time: ${ALERT_PDF_MAX_GENERATION_TIME:5m}
 
 spring:
   application:

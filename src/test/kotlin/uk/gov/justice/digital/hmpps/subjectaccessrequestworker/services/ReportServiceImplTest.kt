@@ -11,7 +11,9 @@ import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import org.mockito.junit.jupiter.MockitoExtension
+import org.mockito.kotlin.any
 import org.mockito.kotlin.doThrow
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
@@ -241,12 +243,7 @@ class ReportServiceImplTest {
 
       service.generateReport(subjectAccessRequest)
 
-      verify(internalServiceSlackAlertService).sendServiceCallFailedAlert(
-        destination = "SAR PDF generation",
-        operation = "PDF size exceeded 10B",
-        requestId = subjectAccessRequest.id,
-        serviceName = null,
-      )
+      verify(internalServiceSlackAlertService).sendPdfTooLargeAlert(subjectAccessRequest.id, "20B", "10B")
       verifyReportCompleted()
     }
 
@@ -270,12 +267,7 @@ class ReportServiceImplTest {
 
       service.generateReport(subjectAccessRequest)
 
-      verify(internalServiceSlackAlertService).sendServiceCallFailedAlert(
-        destination = "SAR PDF generation",
-        operation = "PDF generation exceeded PT0S",
-        requestId = subjectAccessRequest.id,
-        serviceName = null,
-      )
+      verify(internalServiceSlackAlertService).sendPdfGenerationTooSlowAlert(eq(subjectAccessRequest.id), any(), eq("PT0S"))
       verifyReportCompleted()
     }
   }

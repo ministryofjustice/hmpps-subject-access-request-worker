@@ -49,8 +49,8 @@ class ReportServiceImpl(
   private val tempDirectoryService: TempDirectoryService,
   private val telemetryClient: TelemetryClient,
   private val internalServiceSlackAlertService: InternalServiceSlackAlertService,
-  @param:Value("\${alerts.pdf.max-size:50MB}") private val pdfMaxSize: DataSize,
-  @param:Value("\${alerts.pdf.max-generation-time:15m}") private val pdfMaxGenerationTime: Duration,
+  @param:Value("\${alerts.pdf.max-size:150MB}") private val pdfMaxSize: DataSize,
+  @param:Value("\${alerts.pdf.max-generation-time:5m}") private val pdfMaxGenerationTime: Duration,
 ) : ReportService {
 
   private companion object {
@@ -148,7 +148,7 @@ class ReportServiceImpl(
   private fun alertIfPdfTooSlowOrTooLarge(subjectAccessRequest: SubjectAccessRequest, pdfPath: Path, elapsed: Duration) {
     if (elapsed > pdfMaxGenerationTime) {
       log.warn("pdf generation for {} took {} exceeding threshold {}", subjectAccessRequest.id, elapsed, pdfMaxGenerationTime)
-      sendPdfAlert(subjectAccessRequest, "PDF generation exceeded $pdfMaxGenerationTime")
+      internalServiceSlackAlertService.sendPdfGenerationTooSlowAlert(subjectAccessRequest.id, elapsed.toString(), pdfMaxGenerationTime.toString())
     }
 
     val size = try {
@@ -159,20 +159,7 @@ class ReportServiceImpl(
     }
     if (size > pdfMaxSize.toBytes()) {
       log.warn("pdf for {} is {} bytes exceeding threshold {}", subjectAccessRequest.id, size, pdfMaxSize)
-      sendPdfAlert(subjectAccessRequest, "PDF size exceeded $pdfMaxSize")
-    }
-  }
-
-  private fun sendPdfAlert(subjectAccessRequest: SubjectAccessRequest, operation: String) {
-    try {
-      internalServiceSlackAlertService.sendServiceCallFailedAlert(
-        destination = "SAR PDF generation",
-        operation = operation,
-        requestId = subjectAccessRequest.id,
-        serviceName = null,
-      )
-    } catch (e: Exception) {
-      log.error("failed to send pdf alert for {}", subjectAccessRequest.id, e)
+      internalServiceSlackAlertService.sendPdfTooLargeAlert(subjectAccessRequest.id, DataSize.ofBytes(size).toString(), pdfMaxSize.toString())
     }
   }
 
