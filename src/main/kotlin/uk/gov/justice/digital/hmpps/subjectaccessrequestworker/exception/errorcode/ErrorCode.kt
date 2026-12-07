@@ -55,6 +55,14 @@ open class ErrorCode(
     val HTML_RENDERER_TEMPLATE_NOT_FOUND = ErrorCode(ErrorCodePrefix.SAR_HTML_RENDERER, "3003")
 
     /**
+     * Returned by the renderer when a call to an upstream service failed after retries (2000) or with a
+     * non-retryable error (2001).
+     */
+    val HTML_RENDERER_RETRY_EXHAUSTED = ErrorCode(ErrorCodePrefix.SAR_HTML_RENDERER, "2000")
+
+    val HTML_RENDERER_NON_RETRYABLE_ERROR = ErrorCode(ErrorCodePrefix.SAR_HTML_RENDERER, "2001")
+
+    /**
      * Internal error codes
      */
     val INTERNAL_SERVER_ERROR = ErrorCode(ErrorCodePrefix.SAR_WORKER, DEFAULT_ERROR_CODE)

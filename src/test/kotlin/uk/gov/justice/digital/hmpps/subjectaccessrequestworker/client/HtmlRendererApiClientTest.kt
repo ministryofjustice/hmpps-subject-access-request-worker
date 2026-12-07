@@ -4,6 +4,8 @@ import com.microsoft.applicationinsights.TelemetryClient
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
@@ -65,6 +67,31 @@ class HtmlRendererApiClientTest {
     assertThrows<SubjectAccessRequestRetryExhaustedException> { client.submitRenderRequest(request, service) }
 
     assertThat(calls.get()).isEqualTo(2)
+    verify(alerts).sendServiceCallFailedAlert("SAR HTML renderer", "POST /subject-access-request/render", request.id, service.serviceName)
+  }
+
+  private fun errorResponse(errorCode: String) = Mono.just(
+    ClientResponse.create(HttpStatus.INTERNAL_SERVER_ERROR).header("Content-Type", "application/json")
+      .body("""{"status":500,"errorCode":"$errorCode"}""").build(),
+  )
+
+  @ParameterizedTest
+  @ValueSource(strings = ["2000", "2001"])
+  fun `should not alert when renderer has already reported the upstream service failure`(errorCode: String) {
+    val client = client { errorResponse(errorCode) }
+
+    val actual = assertThrows<SubjectAccessRequestRetryExhaustedException> { client.submitRenderRequest(request, service) }
+
+    assertThat(actual.errorCode.code).isEqualTo(errorCode)
+    verifyNoInteractions(alerts)
+  }
+
+  @Test
+  fun `should alert when renderer fails with an error it does not report itself`() {
+    val client = client { errorResponse("1000") }
+
+    assertThrows<SubjectAccessRequestRetryExhaustedException> { client.submitRenderRequest(request, service) }
+
     verify(alerts).sendServiceCallFailedAlert("SAR HTML renderer", "POST /subject-access-request/render", request.id, service.serviceName)
   }
 

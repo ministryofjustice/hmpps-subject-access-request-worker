@@ -54,6 +54,7 @@ dependencies {
   implementation("org.apache.commons:commons-csv:1.14.1")
   implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.23.0")
   implementation("com.github.ben-manes.caffeine:caffeine:3.3.1")
+  implementation("net.javacrumbs.shedlock:shedlock-provider-jdbc-template:7.12.0")
   implementation("com.openhtmltopdf:openhtmltopdf-pdfbox:1.0.10")
 
   // Override versions to address CVE-2026-33929
