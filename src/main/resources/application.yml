@@ -11,6 +11,11 @@ slack:
     notification-cooldown:
       service-call-failed: ${SLACK_SERVICE_CALL_FAILED_NOTIFICATION_COOLDOWN:15m}
 
+alerts:
+  pdf:
+    max-size: ${ALERT_PDF_MAX_SIZE:150MB}
+    max-generation-time: ${ALERT_PDF_MAX_GENERATION_TIME:5m}
+
 spring:
   application:
     name: hmpps-subject-access-request-worker

@@ -96,4 +96,32 @@ class InternalServiceSlackAlertService(
     private const val DOCUMENT_API_DESTINATION = "Document API"
     private val log = LoggerFactory.getLogger(InternalServiceSlackAlertService::class.java)
   }
+
+  fun sendPdfTooLargeAlert(requestId: UUID?, size: String, threshold: String) {
+    sendPdfAlert(
+      title = "Subject Access Request: PDF Too Large",
+      description = "*Generated PDF exceeded the size threshold:* $size (threshold $threshold)",
+      requestId = requestId,
+      fields = mapOf("Size" to size, "Threshold" to threshold),
+    )
+  }
+
+  fun sendPdfGenerationTooSlowAlert(requestId: UUID?, duration: String, threshold: String) {
+    sendPdfAlert(
+      title = "Subject Access Request: PDF Generation Too Slow",
+      description = "*PDF generation exceeded the time threshold:* $duration (threshold $threshold)",
+      requestId = requestId,
+      fields = mapOf("Duration" to duration, "Threshold" to threshold),
+    )
+  }
+
+  private fun sendPdfAlert(title: String, description: String, requestId: UUID?, fields: Map<String, String>) {
+    sender.sendAlert(
+      title = title,
+      icon = ":warning:",
+      description = description,
+      fields = listOfNotNull(requestId?.let { "SAR ID" to it.toString() }).toMap() + fields,
+      footer = "Please check the PDF generation logs.",
+    )
+  }
 }

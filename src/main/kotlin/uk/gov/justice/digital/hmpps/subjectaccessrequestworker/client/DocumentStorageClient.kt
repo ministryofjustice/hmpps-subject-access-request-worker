@@ -16,6 +16,7 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.Processing
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.FILE_SIZE_VERIFY_SUCCESS
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.STORE_DOCUMENT
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.FatalSubjectAccessRequestException
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.SubjectAccessRequestDocumentStoreConflictException
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.SubjectAccessRequestException
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.errorcode.ErrorCode
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.errorcode.ErrorCodePrefix
@@ -44,7 +45,8 @@ class DocumentStorageClient(
       return verifyUploadedFileSize(postDocumentResponse, subjectAccessRequest, expectedSize)
     } catch (ex: SubjectAccessRequestException) {
       internalServiceSlackAlertService.sendDocumentApiCallFailedAlert(
-        operation = "POST $UPLOAD_DOCUMENT_PATH/{id}",
+        operation = "POST $UPLOAD_DOCUMENT_PATH/{id}" +
+          if (ex is SubjectAccessRequestDocumentStoreConflictException) " (409 conflict, document already exists)" else "",
         requestId = subjectAccessRequest.id,
       )
       throw ex
