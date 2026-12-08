@@ -115,6 +115,15 @@ class InternalServiceSlackAlertService(
     )
   }
 
+  fun sendPdfTooManyObjectsAlert(requestId: UUID?, objectCount: Int, threshold: Int) {
+    sendPdfAlert(
+      title = "Subject Access Request: PDF Has Too Many Objects",
+      description = "*Generated PDF exceeded the object count threshold:* $objectCount (threshold $threshold)",
+      requestId = requestId,
+      fields = mapOf("Object count" to objectCount.toString(), "Threshold" to threshold.toString()),
+    )
+  }
+
   private fun sendPdfAlert(title: String, description: String, requestId: UUID?, fields: Map<String, String>) {
     sender.sendAlert(
       title = title,

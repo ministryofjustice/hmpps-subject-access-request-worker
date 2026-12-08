@@ -240,4 +240,19 @@ class InternalServiceSlackAlertServiceTest {
         .withRequestBody(matchingJsonPath("$.blocks[1].text.text", equalTo("*PDF generation exceeded the time threshold:* PT20M (threshold PT15M)"))),
     )
   }
+
+  @Test
+  fun `should send PDF too many objects alert`() {
+    stubSlack()
+
+    alertService(Duration.ZERO)
+      .sendPdfTooManyObjectsAlert(UUID.randomUUID(), 12000, 10000)
+
+    slack.verify(
+      1,
+      postRequestedFor(urlEqualTo("/chat.postMessage"))
+        .withRequestBody(matchingJsonPath("$.blocks[0].text.text", equalTo("Subject Access Request: PDF Has Too Many Objects :warning:")))
+        .withRequestBody(matchingJsonPath("$.blocks[1].text.text", equalTo("*Generated PDF exceeded the object count threshold:* 12000 (threshold 10000)"))),
+    )
+  }
 }

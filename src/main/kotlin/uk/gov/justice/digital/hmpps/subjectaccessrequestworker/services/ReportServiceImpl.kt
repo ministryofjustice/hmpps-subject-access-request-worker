@@ -1,5 +1,7 @@
 package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services
 
+import com.itextpdf.kernel.pdf.PdfDocument
+import com.itextpdf.kernel.pdf.PdfReader
 import com.microsoft.applicationinsights.TelemetryClient
 import kotlinx.coroutines.CancellationException
 import org.apache.commons.lang3.StringUtils.isNotEmpty
@@ -51,6 +53,7 @@ class ReportServiceImpl(
   private val internalServiceSlackAlertService: InternalServiceSlackAlertService,
   @param:Value("\${alerts.pdf.max-size:150MB}") private val pdfMaxSize: DataSize,
   @param:Value("\${alerts.pdf.max-generation-time:5m}") private val pdfMaxGenerationTime: Duration,
+  @param:Value("\${alerts.pdf.max-objects:10000}") private val pdfMaxObjects: Int,
 ) : ReportService {
 
   private companion object {
@@ -160,6 +163,21 @@ class ReportServiceImpl(
     if (size > pdfMaxSize.toBytes()) {
       log.warn("pdf for {} is {} bytes exceeding threshold {}", subjectAccessRequest.id, size, pdfMaxSize)
       internalServiceSlackAlertService.sendPdfTooLargeAlert(subjectAccessRequest.id, DataSize.ofBytes(size).toString(), pdfMaxSize.toString())
+    }
+
+    alertIfPdfHasTooManyObjects(subjectAccessRequest, pdfPath)
+  }
+
+  private fun alertIfPdfHasTooManyObjects(subjectAccessRequest: SubjectAccessRequest, pdfPath: Path) {
+    val objectCount = try {
+      PdfDocument(PdfReader(pdfPath.toFile())).use { it.numberOfPdfObjects }
+    } catch (e: Exception) {
+      log.warn("unable to determine pdf object count for {}", subjectAccessRequest.id, e)
+      return
+    }
+    if (objectCount > pdfMaxObjects) {
+      log.warn("pdf for {} has {} objects exceeding threshold {}", subjectAccessRequest.id, objectCount, pdfMaxObjects)
+      internalServiceSlackAlertService.sendPdfTooManyObjectsAlert(subjectAccessRequest.id, objectCount, pdfMaxObjects)
     }
   }
 
