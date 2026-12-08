@@ -15,6 +15,7 @@ alerts:
   pdf:
     max-size: ${ALERT_PDF_MAX_SIZE:150MB}
     max-generation-time: ${ALERT_PDF_MAX_GENERATION_TIME:5m}
+    max-objects: ${ALERT_PDF_MAX_OBJECTS:10000}
 
 spring:
   application:

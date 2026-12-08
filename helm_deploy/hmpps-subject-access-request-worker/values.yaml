@@ -32,6 +32,7 @@ generic-service:
     SLACK_SERVICE_CALL_FAILED_NOTIFICATION_COOLDOWN: "15m"
     ALERT_PDF_MAX_SIZE: "150MB"
     ALERT_PDF_MAX_GENERATION_TIME: "5m"
+    ALERT_PDF_MAX_OBJECTS: "10000"
 
   namespace_secrets:
     hmpps-subject-access-request-worker:

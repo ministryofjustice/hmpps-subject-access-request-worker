@@ -1,5 +1,8 @@
 package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services
 
+import com.itextpdf.kernel.pdf.PdfDocument
+import com.itextpdf.kernel.pdf.PdfReader
+import com.itextpdf.kernel.pdf.PdfWriter
 import com.microsoft.applicationinsights.TelemetryClient
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
@@ -134,6 +137,7 @@ class ReportServiceImplTest {
       internalServiceSlackAlertService,
       DataSize.ofBytes(10),
       Duration.ofMinutes(15),
+      10_000,
     )
     subjectAccessRequest.services.clear()
   }
@@ -263,11 +267,67 @@ class ReportServiceImplTest {
         internalServiceSlackAlertService,
         DataSize.ofBytes(10),
         Duration.ZERO,
+        10_000,
       )
 
       service.generateReport(subjectAccessRequest)
 
       verify(internalServiceSlackAlertService).sendPdfGenerationTooSlowAlert(eq(subjectAccessRequest.id), any(), eq("PT0S"))
+      verifyReportCompleted()
+    }
+
+    @Test
+    fun `should alert when the pdf exceeds the max object count`(): Unit = runBlocking {
+      givenReportGenerated()
+      Files.createDirectories(reportDirPath)
+      PdfDocument(PdfWriter(reportPdfPath.toFile())).use { it.addNewPage() }
+      val objectCount = PdfDocument(PdfReader(reportPdfPath.toFile())).use { it.numberOfPdfObjects }
+      service = ReportServiceImpl(
+        htmlRendererApiClient,
+        prisonApiClient,
+        probationApiClient,
+        documentStorageClient,
+        documentStoreService,
+        pdfService,
+        subjectAccessRequestService,
+        tempDirectoryService,
+        telemetryClient,
+        internalServiceSlackAlertService,
+        DataSize.ofMegabytes(10),
+        Duration.ofMinutes(15),
+        objectCount - 1,
+      )
+
+      service.generateReport(subjectAccessRequest)
+
+      verify(internalServiceSlackAlertService).sendPdfTooManyObjectsAlert(subjectAccessRequest.id, objectCount, objectCount - 1)
+      verifyReportCompleted()
+    }
+
+    @Test
+    fun `should not alert on object count when the pdf is within the threshold`(): Unit = runBlocking {
+      givenReportGenerated()
+      Files.createDirectories(reportDirPath)
+      PdfDocument(PdfWriter(reportPdfPath.toFile())).use { it.addNewPage() }
+      service = ReportServiceImpl(
+        htmlRendererApiClient,
+        prisonApiClient,
+        probationApiClient,
+        documentStorageClient,
+        documentStoreService,
+        pdfService,
+        subjectAccessRequestService,
+        tempDirectoryService,
+        telemetryClient,
+        internalServiceSlackAlertService,
+        DataSize.ofMegabytes(10),
+        Duration.ofMinutes(15),
+        10_000,
+      )
+
+      service.generateReport(subjectAccessRequest)
+
+      verify(internalServiceSlackAlertService, never()).sendPdfTooManyObjectsAlert(any(), any(), any())
       verifyReportCompleted()
     }
   }
