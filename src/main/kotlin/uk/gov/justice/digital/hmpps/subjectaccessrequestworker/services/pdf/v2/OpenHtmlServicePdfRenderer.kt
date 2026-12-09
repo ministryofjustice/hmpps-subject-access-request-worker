@@ -8,6 +8,7 @@ import com.openhtmltopdf.pdfboxout.PdfRendererBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.TempDirectoryService
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.createWritablePdfDocument
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.events.SubjectAccessRequestHeaderAndFooterEventHandler
@@ -25,54 +26,57 @@ class OpenHtmlServicePdfRenderer(
     pdfRenderRequest: PdfRenderRequest,
     servicePdfPath: Path,
     serviceHtml: InputStream,
-  ) {
-    withContext(Dispatchers.IO) {
-      val rawHtml = serviceHtml.bufferedReader(Charsets.UTF_8).use { it.readText() }
-      val xhtml = buildXhtmlDocument(serviceHtml = rawHtml)
+  ): ServiceHtmlStats = withContext(Dispatchers.IO) {
+    val rawHtml = serviceHtml.bufferedReader(Charsets.UTF_8).use { it.readText() }
+    val serviceFragment = Jsoup.parseBodyFragment(rawHtml)
+    val stats = ServiceHtmlStats(
+      elementCount = serviceFragment.body().allElements.size - 1,
+      imageCount = serviceFragment.select("img").size,
+    )
+    val xhtml = buildXhtmlDocument(serviceFragment)
 
-      val tempPath = tempDirectoryService
-        .create("${pdfRenderRequest.subjectAccessRequest.id}_openhtml_")
-        .resolve("openhtml-service.pdf")
+    val tempPath = tempDirectoryService
+      .create("${pdfRenderRequest.subjectAccessRequest.id}_openhtml_")
+      .resolve("openhtml-service.pdf")
 
-      val fsStreamFactory = pdfResourceResolverFactory.createFSStreamFactoryFor(
-        subjectAccessRequest = pdfRenderRequest.subjectAccessRequest,
-      )
+    val fsStreamFactory = pdfResourceResolverFactory.createFSStreamFactoryFor(
+      subjectAccessRequest = pdfRenderRequest.subjectAccessRequest,
+    )
 
-      try {
-        FileOutputStream(tempPath.toFile()).use { outputStream ->
-          PdfRendererBuilder()
-            .useHttpStreamImplementation(fsStreamFactory)
-            .useFastMode()
-            .withHtmlContent(xhtml, servicePdfPath.parent.toUri().toString())
-            .toStream(outputStream)
-            .run()
-        }
+    try {
+      FileOutputStream(tempPath.toFile()).use { outputStream ->
+        PdfRendererBuilder()
+          .useHttpStreamImplementation(fsStreamFactory)
+          .useFastMode()
+          .withHtmlContent(xhtml, servicePdfPath.parent.toUri().toString())
+          .toStream(outputStream)
+          .run()
+      }
 
-        createWritablePdfDocument(output = servicePdfPath).use { outputPdf ->
-          newDocument(outputPdf).use { document ->
-            outputPdf.addEventHandler(
-              PdfDocumentEvent.END_PAGE,
-              SubjectAccessRequestHeaderAndFooterEventHandler(
-                document = document,
-                subjectName = pdfRenderRequest.subjectName,
-                nomisId = pdfRenderRequest.subjectAccessRequest.nomisId,
-                ndeliusCaseReferenceId = pdfRenderRequest.subjectAccessRequest.ndeliusCaseReferenceId,
-              ),
-            )
-            PdfDocument(PdfReader(tempPath.toFile())).use { inputPdf ->
-              PdfMerger(outputPdf).merge(inputPdf, 1, inputPdf.numberOfPages)
-            }
+      createWritablePdfDocument(output = servicePdfPath).use { outputPdf ->
+        newDocument(outputPdf).use { document ->
+          outputPdf.addEventHandler(
+            PdfDocumentEvent.END_PAGE,
+            SubjectAccessRequestHeaderAndFooterEventHandler(
+              document = document,
+              subjectName = pdfRenderRequest.subjectName,
+              nomisId = pdfRenderRequest.subjectAccessRequest.nomisId,
+              ndeliusCaseReferenceId = pdfRenderRequest.subjectAccessRequest.ndeliusCaseReferenceId,
+            ),
+          )
+          PdfDocument(PdfReader(tempPath.toFile())).use { inputPdf ->
+            PdfMerger(outputPdf).merge(inputPdf, 1, inputPdf.numberOfPages)
           }
         }
-      } finally {
-        tempPath.parent.toFile().deleteRecursively()
       }
+    } finally {
+      tempPath.parent.toFile().deleteRecursively()
     }
+
+    stats
   }
 
-  private fun buildXhtmlDocument(serviceHtml: String): String {
-    val serviceFragment = Jsoup.parseBodyFragment(serviceHtml)
-
+  private fun buildXhtmlDocument(serviceFragment: Document): String {
     serviceFragment.outputSettings()
       .syntax(org.jsoup.nodes.Document.OutputSettings.Syntax.xml)
       .escapeMode(org.jsoup.nodes.Entities.EscapeMode.xhtml)

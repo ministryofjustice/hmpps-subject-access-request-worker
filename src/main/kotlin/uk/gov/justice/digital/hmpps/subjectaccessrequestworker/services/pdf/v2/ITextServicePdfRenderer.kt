@@ -23,12 +23,12 @@ class ITextServicePdfRenderer(
     pdfRenderRequest: PdfRenderRequest,
     servicePdfPath: Path,
     serviceHtml: InputStream,
-  ) {
+  ): ServiceHtmlStats {
     val converterProperties: ConverterProperties = ConverterProperties().apply {
       resourceRetriever = pdfResourceResolverFactory.createIResourceRetrieverFor(pdfRenderRequest.subjectAccessRequest)
     }
 
-    createWritablePdfDocument(output = servicePdfPath).use { pdf ->
+    return createWritablePdfDocument(output = servicePdfPath).use { pdf ->
       newDocument(pdf).use { document ->
         pdf.addEventHandler(
           PdfDocumentEvent.END_PAGE,
@@ -40,7 +40,8 @@ class ITextServicePdfRenderer(
           ),
         )
 
-        HtmlConverter.convertToElements(serviceHtml, converterProperties).forEach { element ->
+        val elements = HtmlConverter.convertToElements(serviceHtml, converterProperties)
+        elements.forEach { element ->
           when (element) {
             is IBlockElement -> document.add(element)
             is Image -> document.add(element)
@@ -52,6 +53,7 @@ class ITextServicePdfRenderer(
             }
           }
         }
+        ServiceHtmlStats(elementCount = elements.size)
       }
     }
   }

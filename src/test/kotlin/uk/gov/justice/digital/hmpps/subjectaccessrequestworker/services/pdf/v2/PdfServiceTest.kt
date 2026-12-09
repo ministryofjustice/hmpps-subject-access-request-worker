@@ -232,6 +232,7 @@ class PdfServiceTest {
         createWritablePdfDocument(servicePdfPath).use { pdf ->
           newDocument(pdf).use { doc -> doc.add(Paragraph("stub content")) }
         }
+        ServiceHtmlStats(elementCount = 3, imageCount = 1)
       }.whenever(servicePdfRenderer)
         .generateServicePdf(any(), any(), any())
 

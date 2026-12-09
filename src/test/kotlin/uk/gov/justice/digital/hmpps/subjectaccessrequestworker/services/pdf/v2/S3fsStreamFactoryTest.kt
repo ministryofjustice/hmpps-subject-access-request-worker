@@ -1,5 +1,6 @@
 package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2
 
+import com.microsoft.applicationinsights.TelemetryClient
 import com.openhtmltopdf.extend.FSStream
 import com.openhtmltopdf.extend.FSStreamFactory
 import kotlinx.coroutines.test.runTest
@@ -28,12 +29,14 @@ class S3fsStreamFactoryTest {
   private val documentStoreService: DocumentStoreService = mock()
   private val subjectAccessRequest: SubjectAccessRequest = mock()
   private val inlineAttachmentUrlValidator: InlineAttachmentUrlValidator = mock()
+  private val telemetryClient: TelemetryClient = mock()
 
   private val s3fsStreamFactory = S3fsStreamFactory(
     subjectAccessRequest,
     inlineAttachmentUrlValidator,
     delegate,
     documentStoreService,
+    telemetryClient,
   )
 
   @Test

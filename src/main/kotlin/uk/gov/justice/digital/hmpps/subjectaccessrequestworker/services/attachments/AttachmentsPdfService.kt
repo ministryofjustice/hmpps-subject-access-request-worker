@@ -43,6 +43,8 @@ class AttachmentsPdfService(
             "service" to serviceName,
             "attachmentNumber" to "${attachmentInfo.attachmentNumber}",
             "filename" to attachmentInfo.filename,
+            "contentType" to attachmentInfo.contentType,
+            "attachmentSizeBytes" to "${attachmentInfo.filesize}",
           )
 
           // Attachments are added to a new Document so the first attachment will automatically start on a new page.
@@ -64,12 +66,16 @@ class AttachmentsPdfService(
             "service" to serviceName,
             "attachmentNumber" to "${attachmentInfo.attachmentNumber}",
             "filename" to attachmentInfo.filename,
+            "contentType" to attachmentInfo.contentType,
+            "attachmentSizeBytes" to "${attachmentInfo.filesize}",
           )
         }
         telemetryClient.trackSarEvent(
           event = GENERATE_PDF_ADD_ATTACHMENTS_COMPLETED,
           subjectAccessRequest = subjectAccessRequest,
           "service" to serviceName,
+          "attachmentCount" to "${it.size}",
+          "attachmentsTotalSizeBytes" to "${it.sumOf { info -> info.filesize.toLong() }}",
         )
       } ?: telemetryClient.trackSarEvent(
       event = ProcessingEvent.GENERATE_PDF_ADD_ATTACHMENTS_EMPTY,

@@ -15,8 +15,10 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argThat
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.isNull
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
@@ -207,6 +209,7 @@ class ReportServiceImplTest {
       verify(documentStoreService).purgeCache(subjectAccessRequest)
 
       thenEventTrackedForServicesSelected("service-4,service-1,service-6,service-2")
+      thenPdfStatsTracked()
       thenEventTrackedForSubmitRenderRequest(unsuspendedServiceConfig)
       thenEventTrackedForRenderRequestCompleted(unsuspendedServiceConfig)
       thenEventTrackedForSubmitRenderRequest(unsuspendedServiceConfigTwo)
@@ -237,6 +240,7 @@ class ReportServiceImplTest {
       verify(prisonApiClient).getOffenderName(subjectAccessRequest, subjectAccessRequest.nomisId!!)
       verify(pdfService).renderSubjectAccessRequestPdf(pdfRenderRequest)
       thenEventTrackedForServicesSelected("")
+      thenPdfStatsTracked()
     }
 
     @Test
@@ -359,6 +363,7 @@ class ReportServiceImplTest {
       verify(prisonApiClient).getOffenderName(subjectAccessRequest, subjectAccessRequest.nomisId!!)
       verify(pdfService).renderSubjectAccessRequestPdf(pdfRenderRequest)
       thenEventTrackedForServicesSelected("")
+      thenPdfStatsTracked()
     }
   }
 
@@ -488,6 +493,7 @@ class ReportServiceImplTest {
       verify(documentStoreService, never()).purgeCache(subjectAccessRequest)
 
       thenEventTrackedForServicesSelected("service-4,service-1,service-6,service-2")
+      thenPdfStatsTracked()
       thenEventTrackedForSubmitRenderRequest(unsuspendedServiceConfig)
       thenEventTrackedForRenderRequestCompleted(unsuspendedServiceConfig)
       thenEventTrackedForSubmitRenderRequest(unsuspendedServiceConfigTwo)
@@ -520,7 +526,10 @@ class ReportServiceImplTest {
     suspendedAt = null,
   )
 
+  private val templateVersions = mutableMapOf<String, String>()
+
   private fun givenRenderRequestReturnsVersion(serviceConfiguration: ServiceConfiguration, templateVersion: String) {
+    templateVersions[serviceConfiguration.serviceName] = templateVersion
     whenever(htmlRendererApiClient.submitRenderRequest(subjectAccessRequest, serviceConfiguration)).thenReturn(
       HtmlRenderResponse("documentKey", templateVersion),
     )
@@ -537,6 +546,14 @@ class ReportServiceImplTest {
     )
   }
 
+  private fun thenPdfStatsTracked() {
+    verify(telemetryClient).trackEvent(
+      eq(ProcessingEvent.GENERATE_PDF_STATS.toString()),
+      argThat<Map<String, String>> { containsKey("pdfSizeBytes") && containsKey("pdfPageCount") && containsKey("pdfObjectCount") },
+      isNull(),
+    )
+  }
+
   private fun thenEventTrackedForServicesSelected(services: String) {
     verify(telemetryClient).trackEvent(
       GENERATE_REPORT_SERVICES_SELECTED.toString(),
@@ -545,6 +562,8 @@ class ReportServiceImplTest {
         "UUID" to subjectAccessRequest.id.toString(),
         "contextId" to subjectAccessRequest.contextId.toString(),
         "services" to services,
+        "dateFrom" to subjectAccessRequest.dateFrom.toString(),
+        "dateTo" to subjectAccessRequest.dateTo.toString(),
       ),
       null,
     )
@@ -559,6 +578,8 @@ class ReportServiceImplTest {
         "contextId" to subjectAccessRequest.contextId.toString(),
         "serviceName" to serviceConfiguration.serviceName,
         "serviceUrl" to serviceConfiguration.url,
+        "dateFrom" to subjectAccessRequest.dateFrom.toString(),
+        "dateTo" to subjectAccessRequest.dateTo.toString(),
       ),
       null,
     )
@@ -573,6 +594,9 @@ class ReportServiceImplTest {
         "contextId" to subjectAccessRequest.contextId.toString(),
         "serviceName" to serviceConfiguration.serviceName,
         "serviceUrl" to serviceConfiguration.url,
+        "templateVersion" to templateVersions.getValue(serviceConfiguration.serviceName),
+        "dateFrom" to subjectAccessRequest.dateFrom.toString(),
+        "dateTo" to subjectAccessRequest.dateTo.toString(),
       ),
       null,
     )

@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.alerting.AlertsService
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.config.dateRangeProperties
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.config.trackSarEvent
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.config.trackSarException
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.REQUEST_CLAIMED
@@ -105,6 +106,7 @@ class SubjectAccessRequestProcessor(
   ) = telemetryClient.trackSarEvent(
     event = REQUEST_CLAIMED,
     subjectAccessRequest = subjectAccessRequest,
+    *(subjectAccessRequest?.dateRangeProperties() ?: emptyArray()),
   )
 
   private fun reportCompletedEvent(
@@ -113,6 +115,7 @@ class SubjectAccessRequestProcessor(
   ) = telemetryClient.trackSarEvent(
     event = REQUEST_COMPLETED,
     subjectAccessRequest = subjectAccessRequest,
+    *(subjectAccessRequest?.dateRangeProperties() ?: emptyArray()),
     TIME_ELAPSED_KEY to stopWatch.getTime(TimeUnit.MILLISECONDS).toString(),
   )
 

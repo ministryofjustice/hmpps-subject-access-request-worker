@@ -1,5 +1,6 @@
 package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2
 
+import com.microsoft.applicationinsights.TelemetryClient
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -26,10 +27,12 @@ class S3ResourceRetrieverTest {
   private val documentStoreService: DocumentStoreService = mock()
   private val subjectAccessRequest: SubjectAccessRequest = mock()
   private val inlineAttachmentUrlValidator: InlineAttachmentUrlValidator = mock()
+  private val telemetryClient: TelemetryClient = mock()
   private val s3ResourceRetriever = S3ResourceRetriever(
     subjectAccessRequest,
     documentStoreService,
     inlineAttachmentUrlValidator,
+    telemetryClient,
   )
   private val documentKey = "${UUID.randomUUID()}/wiremock-test-service/image1234.jpg"
   private val url = URI("http://sar-inline-attachments/$documentKey").toURL()

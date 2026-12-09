@@ -160,7 +160,7 @@ class WebClientRetriesSpec(
     errorCodePrefix: ErrorCodePrefix,
     params: Map<String, String>? = null,
   ) = { response: ClientResponse ->
-    val moddedParams = buildMap<String, String> {
+    val moddedParams = buildMap {
       params?.let { putAll(it) }
       putIfAbsent("uri", response.request().uri.toString())
       putIfAbsent("httpStatus", response.statusCode().toString())

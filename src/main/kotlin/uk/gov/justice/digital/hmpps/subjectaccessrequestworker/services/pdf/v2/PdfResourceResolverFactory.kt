@@ -2,6 +2,7 @@ package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2
 
 import com.itextpdf.styledxmlparser.resolver.resource.DefaultResourceRetriever
 import com.itextpdf.styledxmlparser.resolver.resource.IResourceRetriever
+import com.microsoft.applicationinsights.TelemetryClient
 import com.openhtmltopdf.extend.FSStreamFactory
 import com.openhtmltopdf.swing.NaiveUserAgent
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
@@ -32,6 +33,7 @@ class DefaultPdfResourceResolverFactory : PdfResourceResolverFactory {
 class S3PdfResourceResolverFactory(
   val documentStoreService: DocumentStoreService,
   val inlineAttachmentUrlValidator: InlineAttachmentUrlValidator,
+  val telemetryClient: TelemetryClient,
 ) : PdfResourceResolverFactory {
 
   override fun createIResourceRetrieverFor(
@@ -40,6 +42,7 @@ class S3PdfResourceResolverFactory(
     inlineAttachmentUrlValidator = inlineAttachmentUrlValidator,
     subjectAccessRequest = subjectAccessRequest,
     documentStoreService = documentStoreService,
+    telemetryClient = telemetryClient,
   )
 
   override fun createFSStreamFactoryFor(
@@ -49,5 +52,6 @@ class S3PdfResourceResolverFactory(
     subjectAccessRequest = subjectAccessRequest,
     documentStoreService = documentStoreService,
     delegate = NaiveUserAgent.DefaultHttpStreamFactory(),
+    telemetryClient = telemetryClient,
   )
 }
