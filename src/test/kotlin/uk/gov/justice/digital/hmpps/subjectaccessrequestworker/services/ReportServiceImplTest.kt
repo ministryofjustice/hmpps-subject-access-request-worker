@@ -231,7 +231,11 @@ class ReportServiceImplTest {
       whenever(documentStoreService.purgeCache(subjectAccessRequest)).thenReturn(1)
     }
 
-    private fun verifyReportCompleted(objectCountExceedsThreshold: String? = null): Unit = runBlocking {
+    private fun verifyReportCompleted(
+      objectCountExceedsThreshold: String? = null,
+      pageCount: String? = null,
+      objectCount: String? = null,
+    ): Unit = runBlocking {
       verify(documentStorageClient).storeDocument(subjectAccessRequest, reportPdfPath)
       verify(documentStoreService).purgeCache(subjectAccessRequest)
       verify(subjectAccessRequestService).validateAllServicesRendered(subjectAccessRequest.id)
@@ -240,7 +244,7 @@ class ReportServiceImplTest {
       verify(prisonApiClient).getOffenderName(subjectAccessRequest, subjectAccessRequest.nomisId!!)
       verify(pdfService).renderSubjectAccessRequestPdf(pdfRenderRequest)
       thenEventTrackedForServicesSelected("")
-      thenPdfStatsTracked(objectCountExceedsThreshold)
+      thenPdfStatsTracked(objectCountExceedsThreshold, pageCount, objectCount)
     }
 
     @Test
@@ -313,6 +317,7 @@ class ReportServiceImplTest {
       givenReportGenerated()
       Files.createDirectories(reportDirPath)
       PdfDocument(PdfWriter(reportPdfPath.toFile())).use { it.addNewPage() }
+      val objectCount = PdfDocument(PdfReader(reportPdfPath.toFile())).use { it.numberOfPdfObjects }
       service = ReportServiceImpl(
         htmlRendererApiClient,
         prisonApiClient,
@@ -332,7 +337,11 @@ class ReportServiceImplTest {
       service.generateReport(subjectAccessRequest)
 
       verify(internalServiceSlackAlertService, never()).sendPdfTooManyObjectsAlert(any(), any(), any())
-      verifyReportCompleted(objectCountExceedsThreshold = "false")
+      verifyReportCompleted(
+        objectCountExceedsThreshold = "false",
+        pageCount = "1",
+        objectCount = objectCount.toString(),
+      )
     }
   }
 
@@ -546,14 +555,20 @@ class ReportServiceImplTest {
     )
   }
 
-  private fun thenPdfStatsTracked(objectCountExceedsThreshold: String? = null) {
+  private fun thenPdfStatsTracked(
+    objectCountExceedsThreshold: String? = null,
+    pageCount: String? = null,
+    objectCount: String? = null,
+  ) {
     verify(telemetryClient).trackEvent(
       eq(ProcessingEvent.GENERATE_PDF_STATS.toString()),
       argThat<Map<String, String>> {
         containsKey("pdfSizeBytes") &&
           containsKey("pdfPageCount") &&
           containsKey("pdfObjectCount") &&
-          (objectCountExceedsThreshold == null || this["pdfObjectCountExceedsThreshold"] == objectCountExceedsThreshold)
+          (objectCountExceedsThreshold == null || this["pdfObjectCountExceedsThreshold"] == objectCountExceedsThreshold) &&
+          (pageCount == null || this["pdfPageCount"] == pageCount) &&
+          (objectCount == null || this["pdfObjectCount"] == objectCount)
       },
       isNull(),
     )

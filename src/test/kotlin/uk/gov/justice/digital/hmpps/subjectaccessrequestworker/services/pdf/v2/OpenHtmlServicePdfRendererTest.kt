@@ -60,6 +60,16 @@ class OpenHtmlServicePdfRendererTest {
   }
 
   @Test
+  fun `should return the number of html elements and images`() = runTest {
+    val html = "<h1>Title</h1><p>one <b>bold</b></p><img src=\"missing.png\" /><img src=\"missing.png\" />"
+    val outputPath = tempDir.resolve("service.pdf")
+
+    val stats = renderer.generateServicePdf(pdfRenderRequest, outputPath, html.byteInputStream())
+
+    assertThat(stats).isEqualTo(ServiceHtmlStats(elementCount = 5, imageCount = 2))
+  }
+
+  @Test
   fun `should start a new page when the html contains a page break`() = runTest {
     val html = """
       <h1>Page one</h1>
