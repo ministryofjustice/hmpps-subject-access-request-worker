@@ -197,7 +197,7 @@ class ReportServiceImpl(
       "pdfPageCount" to (counts?.pageCount?.toString() ?: "unknown"),
       "pdfObjectCount" to (counts?.objectCount?.toString() ?: "unknown"),
       "pdfObjectCountThreshold" to pdfMaxObjects.toString(),
-      "pdfObjectCountExceedsThreshold" to ((counts?.objectCount ?: 0) > pdfMaxObjects).toString(),
+      "pdfObjectCountExceedsThreshold" to (counts?.let { it.objectCount > pdfMaxObjects }?.toString() ?: "unknown"),
       "generationTimeMs" to elapsed.toMillis().toString(),
     )
   }

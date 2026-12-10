@@ -17,6 +17,7 @@ import org.mockito.Mockito
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.argThat
 import org.mockito.kotlin.capture
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doNothing
@@ -59,7 +60,9 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.crea
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.newDocument
 import java.io.FileInputStream
 import java.io.InputStream
+import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.time.LocalDate
 import java.util.*
 import kotlin.io.path.toPath
@@ -203,15 +206,17 @@ class PdfServiceTest {
     fun `should delegate service pdf generation to the configured ServicePdfRenderer`() = runTest {
       val servicePdfRenderer: ServicePdfRenderer = mock()
 
-      val serviceHtml = getHtmlInputStream(
-        path = getResourcePath("/integration-tests/html-stubs/$service1Name-expected.html"),
-      )
+      val expectedHtmlPath = getResourcePath("/integration-tests/html-stubs/$service1Name-expected.html")
+      val serviceHtml = getHtmlInputStream(path = expectedHtmlPath)
+      val serviceHtmlPath = sarBaseDir.resolve("html/$service1Name.html")
+      Files.createDirectories(serviceHtmlPath.parent)
+      Files.copy(expectedHtmlPath, serviceHtmlPath, StandardCopyOption.REPLACE_EXISTING)
 
       whenever(
         documentStoreService.getDocument(
           subjectAccessRequest = subjectAccessRequest,
           serviceName = service1Name,
-          outputPath = sarBaseDir.resolve("html/$service1Name.html"),
+          outputPath = serviceHtmlPath,
         ),
       ).thenReturn(serviceHtml)
 
@@ -256,6 +261,16 @@ class PdfServiceTest {
           eq(servicePdfPath),
           eq(serviceHtml),
         )
+
+      verify(telemetryClient).trackEvent(
+        eq(GENERATE_PDF_ADD_SERVICE_DATA_COMPLETED.name),
+        argThat<Map<String, String>> {
+          this["htmlSizeBytes"] == Files.size(serviceHtmlPath).toString() &&
+            this["htmlElementCount"] == "3" &&
+            this["htmlImageCount"] == "1"
+        },
+        isNull(),
+      )
 
       verify(subjectAccessRequestService, times(3)).requireSubjectAccessRequestNotCancelled(
         eq(subjectAccessRequest),
