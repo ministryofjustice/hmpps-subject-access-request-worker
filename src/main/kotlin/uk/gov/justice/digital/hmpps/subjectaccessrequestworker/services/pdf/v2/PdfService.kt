@@ -22,6 +22,7 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.Processing
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.GENERATE_PDF_FULL_DOCUMENT_MERGE
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.GENERATE_PDF_MERGE_SERVICE_PARTIALS_COMPLETED
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.GENERATE_PDF_MERGE_SERVICE_PARTIALS_STARTED
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.GENERATE_PDF_MERGE_SERVICE_PARTIAL_COMPLETED
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.GENERATE_PDF_MERGE_SERVICE_PARTIAL_STARTED
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.GENERATE_PDF_SERVICE_DATA_ADDED
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.GENERATE_PDF_STARTED
@@ -40,6 +41,7 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.newD
 import java.io.InputStream
 import java.nio.file.Path
 import java.time.LocalDate
+import kotlin.io.path.fileSize
 
 @Service
 class PdfService(
@@ -103,7 +105,8 @@ class PdfService(
       val servicePdfPath = pdfRenderRequest.serviceDataPdfPath(serviceConfiguration)
       val serviceHtml = getServiceHtml(pdfRenderRequest, serviceConfiguration)
       log.info("converting service {} html to pdf using {}", subjectAccessRequest.id, servicePdfRenderer::class.simpleName)
-      servicePdfRenderer.generateServicePdf(pdfRenderRequest, servicePdfPath, serviceHtml)
+      val renderStats: ServiceHtmlStats = servicePdfRenderer.generateServicePdf(pdfRenderRequest, servicePdfPath, serviceHtml)
+      val htmlStats = htmlStatsProperties(pdfRenderRequest, serviceConfiguration, renderStats)
 
       generateServiceAttachments(pdfRenderRequest, serviceConfiguration)
 
@@ -111,6 +114,7 @@ class PdfService(
         event = GENERATE_PDF_ADD_SERVICE_DATA_COMPLETED,
         pdfRenderRequest = pdfRenderRequest,
         "service" to serviceConfiguration.serviceName,
+        *htmlStats,
       )
     }
   }
@@ -377,6 +381,21 @@ class PdfService(
     serviceName = serviceConfiguration.serviceName,
     outputPath = pdfRenderRequest.serviceHtmlPath(serviceConfiguration),
   )
+
+  private fun htmlStatsProperties(
+    pdfRenderRequest: PdfRenderRequest,
+    serviceConfiguration: ServiceConfiguration,
+    stats: ServiceHtmlStats?,
+  ): Array<Pair<String, String>> = try {
+    listOfNotNull(
+      "htmlSizeBytes" to pdfRenderRequest.serviceHtmlPath(serviceConfiguration).fileSize().toString(),
+      stats?.let { "htmlElementCount" to it.elementCount.toString() },
+      stats?.imageCount?.let { "htmlImageCount" to it.toString() },
+    ).toTypedArray()
+  } catch (e: Exception) {
+    log.warn("unable to determine html stats for {}", serviceConfiguration.serviceName, e)
+    emptyArray()
+  }
 
   private suspend fun getServiceLabelWithTemplateVersion(
     subjectAccessRequest: SubjectAccessRequest,

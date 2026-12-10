@@ -170,9 +170,22 @@ class AttachmentsPdfServiceTest {
 
     assertTelemetryEventProperties(
       defaultTelemetryProperties(),
-      defaultTelemetryPropertiesWith(Pair("attachmentNumber", "1"), Pair("filename", "attachment_one.txt")),
-      defaultTelemetryPropertiesWith(Pair("attachmentNumber", "1"), Pair("filename", "attachment_one.txt")),
-      defaultTelemetryProperties(),
+      defaultTelemetryPropertiesWith(
+        Pair("attachmentNumber", "1"),
+        Pair("filename", "attachment_one.txt"),
+        Pair("contentType", attachmentInfo1.contentType),
+        Pair("attachmentSizeBytes", attachmentInfo1.filesize.toString()),
+      ),
+      defaultTelemetryPropertiesWith(
+        Pair("attachmentNumber", "1"),
+        Pair("filename", "attachment_one.txt"),
+        Pair("contentType", attachmentInfo1.contentType),
+        Pair("attachmentSizeBytes", attachmentInfo1.filesize.toString()),
+      ),
+      defaultTelemetryPropertiesWith(
+        Pair("attachmentCount", "1"),
+        Pair("attachmentsTotalSizeBytes", attachmentInfo1.filesize.toString()),
+      ),
     )
   }
 

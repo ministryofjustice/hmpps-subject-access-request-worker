@@ -14,8 +14,10 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.client.DocumentSt
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.client.HtmlRendererApiClient
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.client.PrisonApiClient
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.client.ProbationApiClient
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.config.dateRangeProperties
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.config.trackSarEvent
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.GENERATE_PDF_STATS
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.GENERATE_REPORT_RENDER_REQUEST_COMPLETED
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.GENERATE_REPORT_RENDER_REQUEST_FAILED
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.GENERATE_REPORT_SERVICES_SELECTED
@@ -112,7 +114,7 @@ class ReportServiceImpl(
       )
 
       log.info("${subjectAccessRequest.id} html render request completed successfully")
-      trackRenderServiceHtmlComplete(service, subjectAccessRequest)
+      trackRenderServiceHtmlComplete(service, subjectAccessRequest, response.templateVersion)
     } catch (error: Exception) {
       log.warn("Unable to render or update {}", service.serviceName, error)
       subjectAccessRequestService.updateServiceStatusFailed(subjectAccessRequest.id, service.serviceName)
@@ -149,36 +151,61 @@ class ReportServiceImpl(
   }
 
   private fun alertIfPdfTooSlowOrTooLarge(subjectAccessRequest: SubjectAccessRequest, pdfPath: Path, elapsed: Duration) {
-    if (elapsed > pdfMaxGenerationTime) {
-      log.warn("pdf generation for {} took {} exceeding threshold {}", subjectAccessRequest.id, elapsed, pdfMaxGenerationTime)
-      internalServiceSlackAlertService.sendPdfGenerationTooSlowAlert(subjectAccessRequest.id, elapsed.toString(), pdfMaxGenerationTime.toString())
-    }
+    alertIfTooSlow(subjectAccessRequest, elapsed)
 
-    val size = try {
-      pdfPath.fileSize()
-    } catch (e: Exception) {
-      log.warn("unable to determine pdf size for {}", subjectAccessRequest.id, e)
-      return
-    }
-    if (size > pdfMaxSize.toBytes()) {
-      log.warn("pdf for {} is {} bytes exceeding threshold {}", subjectAccessRequest.id, size, pdfMaxSize)
-      internalServiceSlackAlertService.sendPdfTooLargeAlert(subjectAccessRequest.id, DataSize.ofBytes(size).toString(), pdfMaxSize.toString())
-    }
+    val size = readPdfSize(subjectAccessRequest, pdfPath)
+    alertIfTooLarge(subjectAccessRequest, size)
 
-    alertIfPdfHasTooManyObjects(subjectAccessRequest, pdfPath)
+    val stats = readPdfPageAndObjectCount(subjectAccessRequest, pdfPath)
+    trackPdfStats(subjectAccessRequest, size, stats, elapsed)
+    alertIfTooManyObjects(subjectAccessRequest, stats?.objectCount)
   }
 
-  private fun alertIfPdfHasTooManyObjects(subjectAccessRequest: SubjectAccessRequest, pdfPath: Path) {
-    val objectCount = try {
-      PdfDocument(PdfReader(pdfPath.toFile())).use { it.numberOfPdfObjects }
-    } catch (e: Exception) {
-      log.warn("unable to determine pdf object count for {}", subjectAccessRequest.id, e)
-      return
-    }
-    if (objectCount > pdfMaxObjects) {
-      log.warn("pdf for {} has {} objects exceeding threshold {}", subjectAccessRequest.id, objectCount, pdfMaxObjects)
-      internalServiceSlackAlertService.sendPdfTooManyObjectsAlert(subjectAccessRequest.id, objectCount, pdfMaxObjects)
-    }
+  private data class PdfCounts(val pageCount: Int, val objectCount: Int)
+
+  private fun alertIfTooSlow(subjectAccessRequest: SubjectAccessRequest, elapsed: Duration) {
+    if (elapsed <= pdfMaxGenerationTime) return
+    log.warn("pdf generation for {} took {} exceeding threshold {}", subjectAccessRequest.id, elapsed, pdfMaxGenerationTime)
+    internalServiceSlackAlertService.sendPdfGenerationTooSlowAlert(subjectAccessRequest.id, elapsed.toString(), pdfMaxGenerationTime.toString())
+  }
+
+  private fun readPdfSize(subjectAccessRequest: SubjectAccessRequest, pdfPath: Path): Long? = try {
+    pdfPath.fileSize()
+  } catch (e: Exception) {
+    log.warn("unable to determine pdf size for {}", subjectAccessRequest.id, e)
+    null
+  }
+
+  private fun alertIfTooLarge(subjectAccessRequest: SubjectAccessRequest, size: Long?) {
+    if (size == null || size <= pdfMaxSize.toBytes()) return
+    log.warn("pdf for {} is {} bytes exceeding threshold {}", subjectAccessRequest.id, size, pdfMaxSize)
+    internalServiceSlackAlertService.sendPdfTooLargeAlert(subjectAccessRequest.id, DataSize.ofBytes(size).toString(), pdfMaxSize.toString())
+  }
+
+  private fun readPdfPageAndObjectCount(subjectAccessRequest: SubjectAccessRequest, pdfPath: Path): PdfCounts? = try {
+    PdfDocument(PdfReader(pdfPath.toFile())).use { PdfCounts(it.numberOfPages, it.numberOfPdfObjects) }
+  } catch (e: Exception) {
+    log.warn("unable to determine pdf page and object count for {}", subjectAccessRequest.id, e)
+    null
+  }
+
+  private fun trackPdfStats(subjectAccessRequest: SubjectAccessRequest, size: Long?, counts: PdfCounts?, elapsed: Duration) {
+    telemetryClient.trackSarEvent(
+      event = GENERATE_PDF_STATS,
+      subjectAccessRequest = subjectAccessRequest,
+      "pdfSizeBytes" to (size?.toString() ?: "unknown"),
+      "pdfPageCount" to (counts?.pageCount?.toString() ?: "unknown"),
+      "pdfObjectCount" to (counts?.objectCount?.toString() ?: "unknown"),
+      "pdfObjectCountThreshold" to pdfMaxObjects.toString(),
+      "pdfObjectCountExceedsThreshold" to (counts?.let { it.objectCount > pdfMaxObjects }?.toString() ?: "unknown"),
+      "generationTimeMs" to elapsed.toMillis().toString(),
+    )
+  }
+
+  private fun alertIfTooManyObjects(subjectAccessRequest: SubjectAccessRequest, objectCount: Int?) {
+    if (objectCount == null || objectCount <= pdfMaxObjects) return
+    log.warn("pdf for {} has {} objects exceeding threshold {}", subjectAccessRequest.id, objectCount, pdfMaxObjects)
+    internalServiceSlackAlertService.sendPdfTooManyObjectsAlert(subjectAccessRequest.id, objectCount, pdfMaxObjects)
   }
 
   private fun alertPurgeFailed(subjectAccessRequest: SubjectAccessRequest) {
@@ -210,6 +237,7 @@ class ReportServiceImpl(
     event = GENERATE_REPORT_SERVICES_SELECTED,
     subjectAccessRequest = subjectAccessRequest,
     "services" to selectedServices.joinToString(",") { it.serviceName },
+    *subjectAccessRequest.dateRangeProperties(),
   )
 
   private fun trackRenderServiceHtml(
@@ -220,16 +248,20 @@ class ReportServiceImpl(
     subjectAccessRequest = subjectAccessRequest,
     "serviceName" to service.serviceName,
     "serviceUrl" to service.url,
+    *subjectAccessRequest.dateRangeProperties(),
   )
 
   private fun trackRenderServiceHtmlComplete(
     service: ServiceConfiguration,
     subjectAccessRequest: SubjectAccessRequest,
+    templateVersion: String?,
   ) = telemetryClient.trackSarEvent(
     event = GENERATE_REPORT_RENDER_REQUEST_COMPLETED,
     subjectAccessRequest = subjectAccessRequest,
     "serviceName" to service.serviceName,
     "serviceUrl" to service.url,
+    "templateVersion" to (templateVersion ?: "NA"),
+    *subjectAccessRequest.dateRangeProperties(),
   )
 
   private fun trackRenderServiceHtmlSuspended(

@@ -18,6 +18,11 @@ class ApplicationInsightsConfiguration {
 
 const val UNKNOWN_PLACEHOLDER = "unknown"
 
+fun SubjectAccessRequest.dateRangeProperties(): Array<Pair<String, String>> = arrayOf(
+  "dateFrom" to (dateFrom?.toString() ?: UNKNOWN_PLACEHOLDER),
+  "dateTo" to (dateTo?.toString() ?: UNKNOWN_PLACEHOLDER),
+)
+
 fun TelemetryClient.trackPdfSarEvent(
   event: ProcessingEvent,
   pdfRenderRequest: PdfRenderRequest,

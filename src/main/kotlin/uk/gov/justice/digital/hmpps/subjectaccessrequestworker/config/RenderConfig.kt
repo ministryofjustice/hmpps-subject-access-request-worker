@@ -1,5 +1,6 @@
 package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.config
 
+import com.microsoft.applicationinsights.TelemetryClient
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
@@ -52,9 +53,11 @@ class RenderConfig {
   fun s3PdfResourceResolverFactory(
     documentStoreService: DocumentStoreService,
     inlineAttachmentUrlValidator: InlineAttachmentUrlValidator,
+    telemetryClient: TelemetryClient,
   ): PdfResourceResolverFactory = S3PdfResourceResolverFactory(
     documentStoreService,
     inlineAttachmentUrlValidator,
+    telemetryClient,
   ).also {
     log.info("configured application-pdf-uri-retriever: {}", it::class.simpleName)
   }

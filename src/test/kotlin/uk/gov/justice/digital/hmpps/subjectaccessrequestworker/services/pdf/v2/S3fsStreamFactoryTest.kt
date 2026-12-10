@@ -1,5 +1,6 @@
 package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2
 
+import com.microsoft.applicationinsights.TelemetryClient
 import com.openhtmltopdf.extend.FSStream
 import com.openhtmltopdf.extend.FSStreamFactory
 import kotlinx.coroutines.test.runTest
@@ -9,10 +10,14 @@ import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.NullAndEmptySource
 import org.junit.jupiter.params.provider.ValueSource
+import org.mockito.kotlin.argThat
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.isNull
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.RESOLVE_INLINE_ATTACHMENT
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.SubjectAccessRequestException
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.DocumentStoreService
@@ -28,12 +33,14 @@ class S3fsStreamFactoryTest {
   private val documentStoreService: DocumentStoreService = mock()
   private val subjectAccessRequest: SubjectAccessRequest = mock()
   private val inlineAttachmentUrlValidator: InlineAttachmentUrlValidator = mock()
+  private val telemetryClient: TelemetryClient = mock()
 
   private val s3fsStreamFactory = S3fsStreamFactory(
     subjectAccessRequest,
     inlineAttachmentUrlValidator,
     delegate,
     documentStoreService,
+    telemetryClient,
   )
 
   @Test
@@ -145,7 +152,7 @@ class S3fsStreamFactoryTest {
     verify(inlineAttachmentUrlValidator).urlHasSarInlineAttachmentHost(url)
     verify(inlineAttachmentUrlValidator).validateBelongsToSubjectAccessRequest(url, subjectAccessRequest)
     verify(documentStoreService).getInlineAttachment(documentKey)
-    verifyNoInteractions(delegate)
+    verifyNoInteractions(delegate, telemetryClient)
   }
 
   @Test
@@ -169,6 +176,11 @@ class S3fsStreamFactoryTest {
     verify(inlineAttachmentUrlValidator).urlHasSarInlineAttachmentHost(url)
     verify(inlineAttachmentUrlValidator).validateBelongsToSubjectAccessRequest(url, subjectAccessRequest)
     verify(documentStoreService).getInlineAttachment(documentKey)
+    verify(telemetryClient).trackEvent(
+      eq(RESOLVE_INLINE_ATTACHMENT.name),
+      argThat<Map<String, String>> { this["documentKey"] == documentKey && this["sizeBytes"] == "$documentKey image data here".toByteArray().size.toString() },
+      isNull(),
+    )
     verifyNoInteractions(delegate)
   }
 }

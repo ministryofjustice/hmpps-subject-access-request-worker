@@ -41,7 +41,7 @@ class DocumentStorageClient(
     log.info("Storing document with UUID ${subjectAccessRequest.id}")
     val expectedSize = bodyFilePath.fileSize()
     try {
-      val postDocumentResponse = executeStoreDocumentRequest(subjectAccessRequest, bodyFilePath)
+      val postDocumentResponse = executeStoreDocumentRequest(subjectAccessRequest, bodyFilePath, expectedSize)
       return verifyUploadedFileSize(postDocumentResponse, subjectAccessRequest, expectedSize)
     } catch (ex: SubjectAccessRequestException) {
       internalServiceSlackAlertService.sendDocumentApiCallFailedAlert(
@@ -56,6 +56,7 @@ class DocumentStorageClient(
   private fun executeStoreDocumentRequest(
     subjectAccessRequest: SubjectAccessRequest,
     bodyFilePath: Path,
+    fileSize: Long,
   ): PostDocumentResponse? {
     val subjectAccessRequestId = subjectAccessRequest.id
     try {
@@ -75,6 +76,7 @@ class DocumentStorageClient(
             STORE_DOCUMENT,
             subjectAccessRequest,
             ErrorCodePrefix.DOCUMENT_STORE,
+            params = mapOf("fileSize" to fileSize.toString()),
           ),
         )
         .bodyToMono(PostDocumentResponse::class.java)
