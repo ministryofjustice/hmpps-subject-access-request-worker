@@ -6,12 +6,16 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.fail
+import org.mockito.kotlin.argThat
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.isNull
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.GET_ATTACHMENT
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.RESOLVE_INLINE_ATTACHMENT
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.SubjectAccessRequestException
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.errorcode.ErrorCode.Companion.S3_GET_ERROR
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
@@ -55,6 +59,11 @@ class S3ResourceRetrieverTest {
 
     verify(inlineAttachmentUrlValidator).urlHasSarInlineAttachmentHost(url)
     verify(documentStoreService, times(1)).getInlineAttachment(documentKey)
+    verify(telemetryClient).trackEvent(
+      eq(RESOLVE_INLINE_ATTACHMENT.name),
+      argThat<Map<String, String>> { this["documentKey"] == documentKey && this["sizeBytes"] == "12" },
+      isNull(),
+    )
   }
 
   @Test
@@ -75,7 +84,7 @@ class S3ResourceRetrieverTest {
     assertThat(actual).isEqualTo(expected)
     verify(inlineAttachmentUrlValidator).urlHasSarInlineAttachmentHost(url)
     verify(inlineAttachmentUrlValidator).validateBelongsToSubjectAccessRequest(url, subjectAccessRequest)
-    verifyNoInteractions(documentStoreService)
+    verifyNoInteractions(documentStoreService, telemetryClient)
   }
 
   @Test
@@ -98,5 +107,6 @@ class S3ResourceRetrieverTest {
 
     assertThat(actual).isEqualTo(expected)
     verify(inlineAttachmentUrlValidator).urlHasSarInlineAttachmentHost(url)
+    verifyNoInteractions(telemetryClient)
   }
 }
