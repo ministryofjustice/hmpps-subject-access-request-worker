@@ -1,9 +1,14 @@
 package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.integration.inlineAttachments
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import org.springframework.test.context.TestPropertySource
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.client.HtmlRendererApiClient.HtmlRenderRequest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.integration.REFERENCE_PDF_BASE_DIR
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.mockservers.DocumentApiExtension.Companion.documentApi
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.mockservers.HmppsAuthApiExtension.Companion.hmppsAuth
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.mockservers.HtmlRendererApiExtension.Companion.htmlRendererApi
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -52,7 +57,14 @@ class ItextInlineAttachmentsS3UrlResolverIntTest : BaseProcessorInlineAttachment
       requestDateTime = LocalDateTime.of(2025, 1, 1, 12, 0, 0),
     )
 
-    executeTest(serviceConfig, sar, null)
+    val htmlRenderRequest = HtmlRenderRequest(
+      subjectAccessRequest = sar,
+      serviceConfigurationId = serviceConfig.id,
+    )
+
+    executeTest(htmlRenderRequest, serviceConfig, sar, null)
+
+    assertSuccessful(htmlRenderRequest, sar, serviceConfig)
   }
 
   @Test
@@ -73,6 +85,55 @@ class ItextInlineAttachmentsS3UrlResolverIntTest : BaseProcessorInlineAttachment
       requestDateTime = LocalDateTime.of(2025, 1, 1, 12, 0, 0),
     )
 
-    executeTest(serviceConfig, sar, null)
+    val htmlRenderRequest = HtmlRenderRequest(
+      subjectAccessRequest = sar,
+      serviceConfigurationId = serviceConfig.id,
+    )
+
+    executeTest(htmlRenderRequest, serviceConfig, sar, null)
+
+    assertSuccessful(htmlRenderRequest, sar, serviceConfig)
+  }
+
+  @Test
+  fun `should not generate report when resolving inline attachment resource fails`() = runTest {
+    val serviceConfig = createServiceConfiguration(
+      serviceName = "mock-service-itext-s3-inline-attachments",
+      label = "Mock Service Itext S3 Inline Attachments",
+      templateMigrated = false,
+    )
+
+    val sar = createSarWithServiceDetails(
+      serviceConfiguration = serviceConfig,
+      templateVersion = null,
+      dateFrom = LocalDate.of(2024, 1, 1),
+      dateTo = LocalDate.of(2025, 1, 1),
+      sarCaseReferenceNumber = "666",
+      nomisId = "nomis-666",
+      requestDateTime = LocalDateTime.of(2025, 1, 1, 12, 0, 0),
+    )
+
+    val htmlRenderRequest = HtmlRenderRequest(
+      subjectAccessRequest = sar,
+      serviceConfigurationId = serviceConfig.id,
+    )
+
+    assertSubjectAccessRequestUnclaimed(sar)
+
+    executeTest(htmlRenderRequest, serviceConfig, sar, null)
+
+    assertSubjectAccessRequestClaimed(sar)
+
+    hmppsAuth.verifyCalledOnce()
+    htmlRendererApi.verifyRenderCalled(1, htmlRenderRequest)
+    documentApi.verifyNeverCalled()
+
+    assertItextFailedToResolveResourceUris(
+      sar = sar,
+      expectedResourceUris = listOf(
+        "https://sar-inline-attachments/83f1f9af-1036-4273-8252-633f6c7cc1d6/mock-service-itext-s3-inline-attachments/inline-attachments/35eab234-d32f-4008-9ad7-9af5aef7e985.jpg",
+        "https://sar-inline-attachments/83f1f9af-1036-4273-8252-633f6c7cc1d6/mock-service-itext-s3-inline-attachments/inline-attachments/d3e0ace5-3bd5-4f88-bf33-4343c15fd89e.jpg",
+      )
+    )
   }
 }

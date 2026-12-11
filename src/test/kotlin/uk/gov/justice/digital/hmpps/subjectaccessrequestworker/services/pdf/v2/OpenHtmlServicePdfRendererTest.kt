@@ -7,13 +7,18 @@ import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
+import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.TempDirectoryService
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.getInputStream
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.getReadablePdfDocument
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.PdfResourceResolverFactory
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.SubjectAccessRequestPdfResolveResourceException
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.openhtmltopdf.DefaultSubjectAccessRequestHttpStreamFactory
 import java.nio.file.Path
 import java.util.UUID
 
@@ -26,6 +31,7 @@ class OpenHtmlServicePdfRendererTest {
 
   private val subjectAccessRequest: SubjectAccessRequest = mock()
   private val pdfResourceResolverFactory: PdfResourceResolverFactory = mock()
+  private val fsStreamFactory: DefaultSubjectAccessRequestHttpStreamFactory = mock()
   private lateinit var tempDirectoryService: TempDirectoryService
 
   lateinit var pdfRenderRequest: PdfRenderRequest
@@ -33,6 +39,8 @@ class OpenHtmlServicePdfRendererTest {
   @BeforeEach
   fun setup() {
     tempDirectoryService = TempDirectoryService(tempDir)
+    whenever(pdfResourceResolverFactory.createFSStreamFactoryFor(any()))
+      .thenReturn(fsStreamFactory)
     renderer = OpenHtmlServicePdfRenderer(tempDirectoryService, pdfResourceResolverFactory)
     whenever(subjectAccessRequest.id).thenReturn(UUID.randomUUID())
     whenever(subjectAccessRequest.nomisId).thenReturn("A1234BC")
@@ -98,6 +106,32 @@ class OpenHtmlServicePdfRendererTest {
       assertThat(text).doesNotContain("color")
       assertContainsHeaderAndFooter(text)
     }
+  }
+
+  @Test
+  fun `should fail PDF generation if fsStreamFactory throws exception`() = runTest {
+    val outputPath = tempDir.resolve("service.pdf")
+
+    whenever(fsStreamFactory.getUrl(any()))
+      .thenThrow(
+        SubjectAccessRequestPdfResolveResourceException(
+          cause = null,
+          resourceUri = "/resource-does-not-exist"
+        )
+      )
+
+    val html = """
+      <h1>Page one</h1>
+      <img src="http://localhost:8080/resource-does-not-exist" width="100" height="100"/>
+      <h1>Page two</h1>
+    """.trimIndent()
+
+    val actual = assertThrows<SubjectAccessRequestPdfResolveResourceException> {
+      renderer.generateServicePdf(pdfRenderRequest, outputPath, html.byteInputStream())
+    }
+
+    assertThat(actual.message).startsWith("pdf generation failed to resolve resource")
+    assertThat(actual.resourceUri).isEqualTo("/resource-does-not-exist")
   }
 
   private fun assertContainsHeaderAndFooter(pageText: String) {

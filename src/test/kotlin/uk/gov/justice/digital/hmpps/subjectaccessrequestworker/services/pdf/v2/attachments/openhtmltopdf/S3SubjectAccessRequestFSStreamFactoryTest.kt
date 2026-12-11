@@ -1,4 +1,4 @@
-package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2
+package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.openhtmltopdf
 
 import com.openhtmltopdf.extend.FSStream
 import com.openhtmltopdf.extend.FSStreamFactory
@@ -16,20 +16,21 @@ import org.mockito.kotlin.whenever
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.SubjectAccessRequestException
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.DocumentStoreService
-import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.S3fsStreamFactory.InlineAttachmentFsStream
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.InlineAttachmentUrlValidator
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.SubjectAccessRequestPdfResolveResourceException
 import java.io.ByteArrayInputStream
 import java.net.URI
 import java.net.URISyntaxException
 import java.util.UUID
 
-class S3fsStreamFactoryTest {
+class S3SubjectAccessRequestFSStreamFactoryTest {
 
   private val delegate: FSStreamFactory = mock()
   private val documentStoreService: DocumentStoreService = mock()
   private val subjectAccessRequest: SubjectAccessRequest = mock()
   private val inlineAttachmentUrlValidator: InlineAttachmentUrlValidator = mock()
 
-  private val s3fsStreamFactory = S3fsStreamFactory(
+  private val s3SubjectAccessRequestFsStreamFactory = S3SubjectAccessRequestFSStreamFactory(
     subjectAccessRequest,
     inlineAttachmentUrlValidator,
     delegate,
@@ -38,7 +39,7 @@ class S3fsStreamFactoryTest {
 
   @Test
   fun `Should return null if url is null`() {
-    assertThat(s3fsStreamFactory.getUrl(null)).isNull()
+    assertThat(s3SubjectAccessRequestFsStreamFactory.getUrl(null)).isNull()
 
     verifyNoInteractions(documentStoreService, delegate)
   }
@@ -47,14 +48,17 @@ class S3fsStreamFactoryTest {
   @NullAndEmptySource
   @ValueSource(strings = [" ", " ", "\t", "\n"])
   fun `Should return null if url is null, empty or blank`(url: String?) {
-    assertThat(s3fsStreamFactory.getUrl(url)).isNull()
+    assertThat(s3SubjectAccessRequestFsStreamFactory.getUrl(url)).isNull()
 
     verifyNoInteractions(documentStoreService, delegate)
   }
 
   @Test
   fun `Should throw exception if url is invalid`() {
-    assertThrows<URISyntaxException> { s3fsStreamFactory.getUrl("THIS_$%^****IS_GARBAGE_${UUID.randomUUID()}") }
+    val actual = assertThrows<SubjectAccessRequestPdfResolveResourceException> {
+      s3SubjectAccessRequestFsStreamFactory.getUrl("THIS_$%^****IS_GARBAGE_${UUID.randomUUID()}")
+    }
+    assertThat(actual.cause).isInstanceOf(URISyntaxException::class.java)
     verifyNoInteractions(documentStoreService, delegate)
   }
 
@@ -65,7 +69,7 @@ class S3fsStreamFactoryTest {
     whenever(delegate.getUrl("http://localhost:8080/some-url-here"))
       .thenReturn(fsStream)
 
-    val actual = s3fsStreamFactory.getUrl("http://localhost:8080/some-url-here")
+    val actual = s3SubjectAccessRequestFsStreamFactory.getUrl("http://localhost:8080/some-url-here")
 
     assertThat(actual).isEqualTo(fsStream)
     verify(delegate).getUrl("http://localhost:8080/some-url-here")
@@ -79,11 +83,12 @@ class S3fsStreamFactoryTest {
     whenever(delegate.getUrl("http://localhost:8080/some-url-here"))
       .thenThrow(expected)
 
-    val actual = assertThrows<RuntimeException> {
-      s3fsStreamFactory.getUrl("http://localhost:8080/some-url-here")
+    val actual = assertThrows<SubjectAccessRequestPdfResolveResourceException> {
+      s3SubjectAccessRequestFsStreamFactory.getUrl("http://localhost:8080/some-url-here")
     }
 
-    assertThat(actual).isEqualTo(expected)
+    assertThat(actual.cause).isEqualTo(expected)
+    assertThat(actual.resourceUri).isEqualTo("http://localhost:8080/some-url-here")
     verify(delegate).getUrl("http://localhost:8080/some-url-here")
     verifyNoInteractions(documentStoreService)
   }
@@ -93,7 +98,7 @@ class S3fsStreamFactoryTest {
     whenever(delegate.getUrl("http://localhost:8080/some-url-here"))
       .thenReturn(null)
 
-    assertThat(s3fsStreamFactory.getUrl("http://localhost:8080/some-url-here")).isNull()
+    assertThat(s3SubjectAccessRequestFsStreamFactory.getUrl("http://localhost:8080/some-url-here")).isNull()
 
     verify(delegate).getUrl("http://localhost:8080/some-url-here")
     verifyNoInteractions(documentStoreService)
@@ -101,22 +106,23 @@ class S3fsStreamFactoryTest {
 
   @Test
   fun `Should propagate exception thrown from inlineAttachmentUrlValidator`() = runTest {
-    val documentKey = "/sar-image/${UUID.randomUUID()}.jpg"
+    val documentKey = "sar-image/${UUID.randomUUID()}.jpg"
     val inlineAttachmentUrl = "http://sar-inline-attachments/$documentKey"
     val url = URI.create(inlineAttachmentUrl).toURL()
-    val expected = SubjectAccessRequestException("validate url failure")
+    val expectedCause = SubjectAccessRequestException("validate url failure")
 
     whenever(inlineAttachmentUrlValidator.urlHasSarInlineAttachmentHost(url))
       .thenReturn(true)
 
     whenever(inlineAttachmentUrlValidator.validateBelongsToSubjectAccessRequest(url, subjectAccessRequest))
-      .thenThrow(expected)
+      .thenThrow(expectedCause)
 
-    val actual = assertThrows<SubjectAccessRequestException> {
-      s3fsStreamFactory.getUrl(inlineAttachmentUrl)
+    val actual = assertThrows<SubjectAccessRequestPdfResolveResourceException> {
+      s3SubjectAccessRequestFsStreamFactory.getUrl(inlineAttachmentUrl)
     }
 
-    assertThat(actual).isEqualTo(expected)
+    assertThat(actual.cause).isEqualTo(expectedCause)
+    assertThat(actual.resourceUri).isEqualTo("http://sar-inline-attachments/$documentKey")
 
     verify(inlineAttachmentUrlValidator).urlHasSarInlineAttachmentHost(url)
     verify(inlineAttachmentUrlValidator).validateBelongsToSubjectAccessRequest(url, subjectAccessRequest)
@@ -125,22 +131,23 @@ class S3fsStreamFactoryTest {
 
   @Test
   fun `Should propagate exception thrown from document store`() = runTest {
-    val documentKey = "/sar-image/${UUID.randomUUID()}.jpg"
-    val inlineAttachmentUrl = "http://sar-inline-attachments/$documentKey"
+    val documentKey = "sar-image/${UUID.randomUUID()}.jpg"
+    val inlineAttachmentUrl = "http://sar-inline-attachments$/$documentKey"
     val url = URI.create(inlineAttachmentUrl).toURL()
-    val expected = SubjectAccessRequestException("failed to get document")
+    val expectedCause = SubjectAccessRequestException("failed to get document")
 
     whenever(inlineAttachmentUrlValidator.urlHasSarInlineAttachmentHost(url))
       .thenReturn(true)
 
     whenever(documentStoreService.getInlineAttachment(documentKey))
-      .thenThrow(expected)
+      .thenThrow(expectedCause)
 
-    val actual = assertThrows<SubjectAccessRequestException> {
-      s3fsStreamFactory.getUrl(inlineAttachmentUrl)
+    val actual = assertThrows<SubjectAccessRequestPdfResolveResourceException> {
+      s3SubjectAccessRequestFsStreamFactory.getUrl(inlineAttachmentUrl)
     }
 
-    assertThat(actual).isEqualTo(expected)
+    assertThat(actual.cause).isEqualTo(expectedCause)
+    assertThat(actual.resourceUri).isEqualTo("/$documentKey")
 
     verify(inlineAttachmentUrlValidator).urlHasSarInlineAttachmentHost(url)
     verify(inlineAttachmentUrlValidator).validateBelongsToSubjectAccessRequest(url, subjectAccessRequest)
@@ -162,7 +169,7 @@ class S3fsStreamFactoryTest {
     whenever(documentStoreService.getInlineAttachment(documentKey))
       .thenReturn(attachmentInputStream)
 
-    val actual = s3fsStreamFactory.getUrl(inlineAttachmentUrl)
+    val actual = s3SubjectAccessRequestFsStreamFactory.getUrl(inlineAttachmentUrl)
 
     assertThat(actual).isEqualTo(expected)
 

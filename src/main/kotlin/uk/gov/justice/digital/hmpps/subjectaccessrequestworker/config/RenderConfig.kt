@@ -6,12 +6,12 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.DocumentStoreService
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.TempDirectoryService
-import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.DefaultPdfResourceResolverFactory
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.DefaultPdfResourceResolverFactory
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.ITextServicePdfRenderer
-import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.InlineAttachmentUrlValidator
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.InlineAttachmentUrlValidator
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.OpenHtmlServicePdfRenderer
-import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.PdfResourceResolverFactory
-import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.S3PdfResourceResolverFactory
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.PdfResourceResolverFactory
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.S3PdfResourceResolverFactory
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.ServicePdfRenderer
 
 @Configuration

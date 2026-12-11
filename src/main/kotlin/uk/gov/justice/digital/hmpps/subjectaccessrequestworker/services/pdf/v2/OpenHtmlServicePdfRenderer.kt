@@ -12,6 +12,7 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.Temp
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.createWritablePdfDocument
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.events.SubjectAccessRequestHeaderAndFooterEventHandler
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.newDocument
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.PdfResourceResolverFactory
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.nio.file.Path
