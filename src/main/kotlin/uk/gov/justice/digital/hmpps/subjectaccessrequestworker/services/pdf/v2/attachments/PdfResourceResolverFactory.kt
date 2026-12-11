@@ -1,15 +1,18 @@
-package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2
+package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments
 
-import com.itextpdf.styledxmlparser.resolver.resource.DefaultResourceRetriever
-import com.itextpdf.styledxmlparser.resolver.resource.IResourceRetriever
 import com.microsoft.applicationinsights.TelemetryClient
 import com.openhtmltopdf.extend.FSStreamFactory
 import com.openhtmltopdf.swing.NaiveUserAgent
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.DocumentStoreService
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.itext.DefaultSubjectAccessRequestResourceRetriever
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.itext.S3SubjectAccessRequestResourceRetriever
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.itext.SubjectAccessRequestIResourceRetriever
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.openhtmltopdf.DefaultSubjectAccessRequestHttpStreamFactory
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.openhtmltopdf.S3SubjectAccessRequestFSStreamFactory
 
 interface PdfResourceResolverFactory {
-  fun createIResourceRetrieverFor(subjectAccessRequest: SubjectAccessRequest): IResourceRetriever
+  fun createIResourceRetrieverFor(subjectAccessRequest: SubjectAccessRequest): SubjectAccessRequestIResourceRetriever
   fun createFSStreamFactoryFor(subjectAccessRequest: SubjectAccessRequest): FSStreamFactory
 }
 
@@ -19,11 +22,11 @@ interface PdfResourceResolverFactory {
 class DefaultPdfResourceResolverFactory : PdfResourceResolverFactory {
   override fun createIResourceRetrieverFor(
     subjectAccessRequest: SubjectAccessRequest,
-  ): IResourceRetriever = DefaultResourceRetriever()
+  ): SubjectAccessRequestIResourceRetriever = DefaultSubjectAccessRequestResourceRetriever(subjectAccessRequest)
 
   override fun createFSStreamFactoryFor(
     subjectAccessRequest: SubjectAccessRequest,
-  ): FSStreamFactory = NaiveUserAgent.DefaultHttpStreamFactory()
+  ): FSStreamFactory = DefaultSubjectAccessRequestHttpStreamFactory(subjectAccessRequest)
 }
 
 /**
@@ -38,7 +41,7 @@ class S3PdfResourceResolverFactory(
 
   override fun createIResourceRetrieverFor(
     subjectAccessRequest: SubjectAccessRequest,
-  ): IResourceRetriever = S3ResourceRetriever(
+  ): SubjectAccessRequestIResourceRetriever = S3SubjectAccessRequestResourceRetriever(
     inlineAttachmentUrlValidator = inlineAttachmentUrlValidator,
     subjectAccessRequest = subjectAccessRequest,
     documentStoreService = documentStoreService,
@@ -47,7 +50,7 @@ class S3PdfResourceResolverFactory(
 
   override fun createFSStreamFactoryFor(
     subjectAccessRequest: SubjectAccessRequest,
-  ): FSStreamFactory = S3fsStreamFactory(
+  ): FSStreamFactory = S3SubjectAccessRequestFSStreamFactory(
     inlineAttachmentUrlValidator = inlineAttachmentUrlValidator,
     subjectAccessRequest = subjectAccessRequest,
     documentStoreService = documentStoreService,

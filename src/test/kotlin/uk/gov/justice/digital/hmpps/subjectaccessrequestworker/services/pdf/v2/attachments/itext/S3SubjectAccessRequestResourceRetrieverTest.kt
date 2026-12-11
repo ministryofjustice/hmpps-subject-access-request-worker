@@ -1,4 +1,4 @@
-package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2
+package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.itext
 
 import com.microsoft.applicationinsights.TelemetryClient
 import kotlinx.coroutines.test.runTest
@@ -20,19 +20,22 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.Subject
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.errorcode.ErrorCode.Companion.S3_GET_ERROR
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.DocumentStoreService
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.InlineAttachmentUrlValidator
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.SubjectAccessRequestPdfResolveResourceException
 import java.io.BufferedReader
 import java.io.ByteArrayInputStream
 import java.io.InputStreamReader
 import java.net.URI
 import java.util.UUID
 
-class S3ResourceRetrieverTest {
+class S3SubjectAccessRequestResourceRetrieverTest {
 
   private val documentStoreService: DocumentStoreService = mock()
   private val subjectAccessRequest: SubjectAccessRequest = mock()
   private val inlineAttachmentUrlValidator: InlineAttachmentUrlValidator = mock()
   private val telemetryClient: TelemetryClient = mock()
-  private val s3ResourceRetriever = S3ResourceRetriever(
+
+  private val s3ResourceRetriever = S3SubjectAccessRequestResourceRetriever(
     subjectAccessRequest,
     documentStoreService,
     inlineAttachmentUrlValidator,
@@ -75,13 +78,17 @@ class S3ResourceRetrieverTest {
     whenever(inlineAttachmentUrlValidator.validateBelongsToSubjectAccessRequest(url, subjectAccessRequest))
       .thenThrow(expected)
 
-    val actual = assertThrows<SubjectAccessRequestException> {
+    val actual = assertThrows<SubjectAccessRequestPdfResolveResourceException> {
       s3ResourceRetriever.getInputStreamByUrl(url)?.use { inputStream ->
         fail("expected test failure")
       }
     }
 
-    assertThat(actual).isEqualTo(expected)
+    assertThat(actual.cause).isEqualTo(expected)
+    assertThat(s3ResourceRetriever.getErrors()).hasSize(1)
+    assertThat(s3ResourceRetriever.getErrors().first().cause).isEqualTo(expected)
+    assertThat(s3ResourceRetriever.getErrors().first().resourceUri).isEqualTo(url.toString())
+
     verify(inlineAttachmentUrlValidator).urlHasSarInlineAttachmentHost(url)
     verify(inlineAttachmentUrlValidator).validateBelongsToSubjectAccessRequest(url, subjectAccessRequest)
     verifyNoInteractions(documentStoreService, telemetryClient)
@@ -103,9 +110,12 @@ class S3ResourceRetrieverTest {
     whenever(documentStoreService.getInlineAttachment(documentKey))
       .thenThrow(expected)
 
-    val actual = assertThrows<Exception> { s3ResourceRetriever.getInputStreamByUrl(url) }
+    val actual = assertThrows<SubjectAccessRequestPdfResolveResourceException> {
+      s3ResourceRetriever.getInputStreamByUrl(url)
+    }
 
-    assertThat(actual).isEqualTo(expected)
+    assertThat(actual.cause).isEqualTo(expected)
+    assertThat(actual.resourceUri).isEqualTo(url.toString())
     verify(inlineAttachmentUrlValidator).urlHasSarInlineAttachmentHost(url)
     verifyNoInteractions(telemetryClient)
   }

@@ -1,4 +1,4 @@
-package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2
+package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.openhtmltopdf
 
 import com.microsoft.applicationinsights.TelemetryClient
 import com.openhtmltopdf.extend.FSStream
@@ -9,6 +9,8 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.config.trackSarEv
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.RESOLVE_INLINE_ATTACHMENT
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.DocumentStoreService
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.InlineAttachmentUrlValidator
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.SubjectAccessRequestPdfResolveResourceException
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -16,7 +18,7 @@ import java.io.Reader
 import java.net.URI
 import java.net.URL
 
-class S3fsStreamFactory(
+class S3SubjectAccessRequestFSStreamFactory(
   private val subjectAccessRequest: SubjectAccessRequest,
   private val inlineAttachmentUrlValidator: InlineAttachmentUrlValidator,
   private val delegate: FSStreamFactory,
@@ -25,10 +27,10 @@ class S3fsStreamFactory(
 ) : FSStreamFactory {
 
   companion object {
-    private val log = LoggerFactory.getLogger(S3fsStreamFactory::class.java)
+    private val log = LoggerFactory.getLogger(S3SubjectAccessRequestFSStreamFactory::class.java)
   }
 
-  override fun getUrl(urlStr: String?): FSStream? {
+  override fun getUrl(urlStr: String?): FSStream? = try {
     if (urlStr.isNullOrBlank()) {
       return null
     }
@@ -40,6 +42,11 @@ class S3fsStreamFactory(
 
     log.info("retrieving FSStream using default implementation, url={}", url)
     return delegate.getUrl(urlStr)
+  } catch (ex: Exception) {
+    if (ex is SubjectAccessRequestPdfResolveResourceException) {
+      throw ex
+    }
+    throw SubjectAccessRequestPdfResolveResourceException(ex, urlStr, subjectAccessRequest)
   }
 
   private fun handleSarInlineAttachment(url: URL): FSStream {
@@ -52,32 +59,35 @@ class S3fsStreamFactory(
 
   private fun retrieveInlineAttachmentFromDocumentStore(url: URL): ByteArrayInputStream = runBlocking {
     try {
-      documentStoreService.getInlineAttachment(url.path.removePrefix("/")).also {
-        telemetryClient.trackSarEvent(
-          RESOLVE_INLINE_ATTACHMENT,
-          subjectAccessRequest,
-          "documentKey" to url.path.removePrefix("/"),
-          "sizeBytes" to it.available().toString(),
-        )
-      }
+      documentStoreService.getInlineAttachment(url.inlineAttachmentDocumentKey())
+        .also {
+          telemetryClient.trackSarEvent(
+            RESOLVE_INLINE_ATTACHMENT,
+            subjectAccessRequest,
+            "documentKey" to url.inlineAttachmentDocumentKey(),
+            "sizeBytes" to it.available().toString(),
+          )
+        }
     } catch (ex: Exception) {
       log.error("error retrieving sar inline attachment from document store url={}", url, ex)
-      throw ex
+      throw SubjectAccessRequestPdfResolveResourceException(ex, url.path, subjectAccessRequest)
     }
   }
 
-  class InlineAttachmentFsStream(val inputStream: InputStream) : FSStream {
-    override fun getStream(): InputStream? = inputStream
-    override fun getReader(): Reader? = InputStreamReader(inputStream, Charsets.UTF_8)
-    override fun equals(other: Any?): Boolean {
-      if (this === other) return true
-      if (javaClass != other?.javaClass) return false
+  private fun URL.inlineAttachmentDocumentKey(): String = this.path.removePrefix("/")
+}
 
-      other as InlineAttachmentFsStream
+class InlineAttachmentFsStream(val inputStream: InputStream) : FSStream {
+  override fun getStream(): InputStream? = inputStream
+  override fun getReader(): Reader? = InputStreamReader(inputStream, Charsets.UTF_8)
+  override fun equals(other: Any?): Boolean {
+    if (this === other) return true
+    if (javaClass != other?.javaClass) return false
 
-      return inputStream == other.inputStream
-    }
+    other as InlineAttachmentFsStream
 
-    override fun hashCode(): Int = inputStream.hashCode()
+    return inputStream == other.inputStream
   }
+
+  override fun hashCode(): Int = inputStream.hashCode()
 }
