@@ -4,10 +4,12 @@ import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder
 import com.itextpdf.kernel.pdf.PdfDocument
 import com.itextpdf.kernel.pdf.canvas.parser.PdfTextExtractor
 import com.itextpdf.kernel.pdf.canvas.parser.listener.SimpleTextExtractionStrategy
+import com.microsoft.applicationinsights.TelemetryClient
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Import
+import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.testcontainers.junit.jupiter.Testcontainers
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.client.HtmlRendererApiClient.HtmlRenderRequest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.integration.IntegrationTestFixture.Companion.testNomisId
@@ -31,6 +33,9 @@ class BaseProcessorIntTest : IntegrationTestBase() {
 
   @Autowired
   protected lateinit var s3TestUtil: S3TestUtils
+
+  @MockitoBean
+  protected lateinit var telemetryClient: TelemetryClient
 
   protected companion object {
     val replaceWhitespaceRegex = Regex("\\s+")
