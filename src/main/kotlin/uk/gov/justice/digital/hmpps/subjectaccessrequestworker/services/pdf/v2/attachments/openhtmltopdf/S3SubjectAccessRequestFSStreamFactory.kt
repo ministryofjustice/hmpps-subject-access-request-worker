@@ -30,23 +30,25 @@ class S3SubjectAccessRequestFSStreamFactory(
     private val log = LoggerFactory.getLogger(S3SubjectAccessRequestFSStreamFactory::class.java)
   }
 
-  override fun getUrl(urlStr: String?): FSStream? = try {
-    if (urlStr.isNullOrBlank()) {
-      return null
-    }
+  override fun getUrl(urlStr: String?): FSStream? {
+    try {
+      if (urlStr.isNullOrBlank()) {
+        return null
+      }
 
-    val url = URI(urlStr).toURL()
-    if (inlineAttachmentUrlValidator.urlHasSarInlineAttachmentHost(url)) {
-      return handleSarInlineAttachment(url)
-    }
+      val url = URI(urlStr).toURL()
+      if (inlineAttachmentUrlValidator.urlHasSarInlineAttachmentHost(url)) {
+        return handleSarInlineAttachment(url)
+      }
 
-    log.info("retrieving FSStream using default implementation, url={}", url)
-    return delegate.getUrl(urlStr)
-  } catch (ex: Exception) {
-    if (ex is SubjectAccessRequestPdfResolveResourceException) {
-      throw ex
+      log.info("retrieving FSStream using default implementation, url={}", url)
+      return delegate.getUrl(urlStr)
+    } catch (ex: Exception) {
+      if (ex is SubjectAccessRequestPdfResolveResourceException) {
+        throw ex
+      }
+      throw SubjectAccessRequestPdfResolveResourceException(ex, urlStr, subjectAccessRequest)
     }
-    throw SubjectAccessRequestPdfResolveResourceException(ex, urlStr, subjectAccessRequest)
   }
 
   private fun handleSarInlineAttachment(url: URL): FSStream {

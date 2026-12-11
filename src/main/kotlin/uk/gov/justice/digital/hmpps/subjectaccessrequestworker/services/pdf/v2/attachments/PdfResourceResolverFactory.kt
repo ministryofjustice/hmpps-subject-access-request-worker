@@ -54,7 +54,7 @@ class S3PdfResourceResolverFactory(
     inlineAttachmentUrlValidator = inlineAttachmentUrlValidator,
     subjectAccessRequest = subjectAccessRequest,
     documentStoreService = documentStoreService,
-    delegate = NaiveUserAgent.DefaultHttpStreamFactory(),
+    delegate = DefaultSubjectAccessRequestHttpStreamFactory(subjectAccessRequest),
     telemetryClient = telemetryClient,
   )
 }
