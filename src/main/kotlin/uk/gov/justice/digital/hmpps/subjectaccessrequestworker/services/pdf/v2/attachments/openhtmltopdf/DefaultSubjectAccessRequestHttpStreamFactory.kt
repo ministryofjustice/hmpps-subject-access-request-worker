@@ -5,6 +5,7 @@ import com.openhtmltopdf.extend.FSStreamFactory
 import com.openhtmltopdf.swing.NaiveUserAgent
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.SubjectAccessRequestPdfResolveResourceException
+import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.net.URI
 import java.net.URLConnection
@@ -34,10 +35,19 @@ class DefaultSubjectAccessRequestHttpStreamFactory(
   private val urlConnectionFactory: URLConnectionFactory = URLConnectionFactory(),
 ) : FSStreamFactory {
 
+  /**
+   * Eagerly read URL content into memory ensuring connection and read failures are caught and propagated before
+   * returning the steam to OpenHtmlToPdf.
+   *
+   * OpenHtmlToPdf may silently ignore exceptions when subsequently reading a stream potentially resulting in a partial
+   * Subject Access Request PDF.
+   */
   override fun getUrl(uri: String?): FSStream? = try {
-    val conn = urlConnectionFactory.createConnection(uri)
-    conn.connect()
-    NaiveUserAgent.DefaultHttpStream(conn.getInputStream())
+    val bytes = urlConnectionFactory.createConnection(uri).run {
+      connect()
+      getInputStream().use { it.readAllBytes() }
+    }
+    NaiveUserAgent.DefaultHttpStream(ByteArrayInputStream(bytes))
   } catch (ex: Exception) {
     throw SubjectAccessRequestPdfResolveResourceException(ex, uri, subjectAccessRequest)
   }

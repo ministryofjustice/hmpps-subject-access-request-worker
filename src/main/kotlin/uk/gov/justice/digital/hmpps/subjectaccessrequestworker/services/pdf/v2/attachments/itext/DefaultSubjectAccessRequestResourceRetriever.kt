@@ -18,8 +18,15 @@ class DefaultSubjectAccessRequestResourceRetriever(
 
   private val errors: MutableList<SubjectAccessRequestPdfResolveResourceException> = mutableListOf()
 
+  /**
+   * Eagerly read URL content into memory ensuring connection and read failures are caught and propagated before
+   * returning the steam to Itext.
+   *
+   * Itext may silently ignore exceptions when subsequently reading a stream potentially resulting in a partial
+   * Subject Access Request PDF.
+   */
   override fun getInputStreamByUrl(url: URL?): InputStream? = try {
-    super.getInputStreamByUrl(url)
+    super.getInputStreamByUrl(url).use { it.readAllBytes().inputStream() }
   } catch (ex: Exception) {
     log.error("error resolving pdf resource by url, {}", url, ex)
     val wrappedEx = ex as? SubjectAccessRequestPdfResolveResourceException

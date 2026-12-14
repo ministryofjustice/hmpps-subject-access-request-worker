@@ -2,7 +2,6 @@ package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.
 
 import com.microsoft.applicationinsights.TelemetryClient
 import com.openhtmltopdf.extend.FSStreamFactory
-import com.openhtmltopdf.swing.NaiveUserAgent
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.DocumentStoreService
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.itext.DefaultSubjectAccessRequestResourceRetriever

@@ -45,14 +45,15 @@ class DefaultSubjectAccessRequestHttpStreamFactoryTest {
     whenever(urlConnectionFactory.createConnection(anyString()))
       .thenReturn(conn)
 
-    val expectedStream = ByteArrayInputStream("SAR attachment here".toByteArray())
+    val expectedBytes = "SAR attachment here".toByteArray()
+    val expectedStream = ByteArrayInputStream(expectedBytes)
     whenever(conn.getInputStream())
       .thenReturn(expectedStream)
 
     val actual = factory.getUrl("http://localhost:9999/this-is-a-made-up-url")
 
     assertThat(actual).isInstanceOf(NaiveUserAgent.DefaultHttpStream::class.java)
-    assertThat(actual?.stream).isEqualTo(expectedStream)
+    assertThat(actual?.stream?.readAllBytes()).isEqualTo(expectedBytes)
 
     verify(urlConnectionFactory, times(1))
       .createConnection("http://localhost:9999/this-is-a-made-up-url")
