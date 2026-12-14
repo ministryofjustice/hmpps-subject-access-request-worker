@@ -1,4 +1,4 @@
-package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2
+package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach

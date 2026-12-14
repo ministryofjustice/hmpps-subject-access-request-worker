@@ -1,20 +1,31 @@
 package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.integration.inlineAttachments
 
 import kotlinx.coroutines.test.runTest
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
+import org.mockito.ArgumentCaptor
+import org.mockito.Captor
+import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.capture
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.lastValue
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.testcontainers.containers.GenericContainer
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.client.HtmlRendererApiClient.HtmlRenderRequest
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.SubjectAccessRequestException
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.errorcode.ErrorCode
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.integration.BaseProcessorIntTest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.integration.IntegrationTestFixture.Companion.testSubjectAccessRequestId
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.integration.S3TestUtils
@@ -32,12 +43,15 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAcc
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.TemplateVersion
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.TemplateVersionStatus.PUBLISHED
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.DateService
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.SubjectAccessRequestPdfResolveResourceException
 import java.nio.file.Path
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 
 @Import(S3TestUtils::class)
+@ExtendWith(MockitoExtension::class)
 abstract class BaseProcessorInlineAttachmentsIntTest : BaseProcessorIntTest() {
 
   companion object {
@@ -66,6 +80,12 @@ abstract class BaseProcessorInlineAttachmentsIntTest : BaseProcessorIntTest() {
 
   @MockitoBean
   protected lateinit var dateService: DateService
+
+  @Captor
+  protected lateinit var exceptionCaptor: ArgumentCaptor<Exception>
+
+  @Captor
+  protected lateinit var propertiesCaptor: ArgumentCaptor<Map<String, String>>
 
   @BeforeEach
   fun setup() {
@@ -127,6 +147,7 @@ abstract class BaseProcessorInlineAttachmentsIntTest : BaseProcessorIntTest() {
       requestedBy = "Me",
       status = Status.Pending,
       requestDateTime = requestDateTime,
+      contextId = UUID.randomUUID(),
     )
     sar.services.add(
       RequestServiceDetail(
@@ -140,16 +161,13 @@ abstract class BaseProcessorInlineAttachmentsIntTest : BaseProcessorIntTest() {
   }
 
   protected fun executeTest(
+    htmlRenderRequest: HtmlRenderRequest,
     serviceConfig: ServiceConfiguration,
     sar: SubjectAccessRequest,
     templateVersion: Int?,
   ) = runTest {
-    val htmlRenderRequest = HtmlRenderRequest(
-      subjectAccessRequest = sar,
-      serviceConfigurationId = serviceConfig.id,
-    )
-
     hmppsAuth.stubGrantToken()
+
     htmlRendererSuccessfullyRendersHtml(
       sar,
       htmlRenderRequest,
@@ -157,16 +175,23 @@ abstract class BaseProcessorInlineAttachmentsIntTest : BaseProcessorIntTest() {
       templateVersion.toString(),
       metadata = getTemplateVersionMetadata(templateVersion),
     )
+
     prisonApi.stubGetOffenderDetails(sar.nomisId!!)
+
     documentApi.stubUploadFileSuccess(sar)
 
     sarProcessor.execute()
+  }
 
+  protected fun assertSuccessful(
+    htmlRenderRequest: HtmlRenderRequest,
+    sar: SubjectAccessRequest,
+    serviceConfig: ServiceConfiguration,
+    templateVersion: Int? = null,
+  ) {
     hmppsAuth.verifyCalledOnce()
     htmlRendererApi.verifyRenderCalled(1, htmlRenderRequest)
     documentApi.verifyStoreDocumentIsCalled(1, sar.id.toString())
-
-    val out = getUploadedPdfDocumentAsFile(tempDir.resolve("actual.pdf"))
 
     assertUploadedDocumentMatchesExpectedPdf(serviceConfig.serviceName)
     assertSubjectAccessRequestHasStatus(sar, Completed)
@@ -178,7 +203,7 @@ abstract class BaseProcessorInlineAttachmentsIntTest : BaseProcessorIntTest() {
     )
   }
 
-  private fun getTemplateVersionMetadata(
+  protected fun getTemplateVersionMetadata(
     templateVersion: Int?,
   ): Map<String, String> = templateVersion?.let {
     mapOf("template_version" to "v$it")
@@ -221,6 +246,61 @@ abstract class BaseProcessorInlineAttachmentsIntTest : BaseProcessorIntTest() {
 
   protected fun getAttachmentBytes(filename: String): ByteArray = this::class.java
     .getResourceAsStream("/integration-tests/attachments/$filename").use { it?.readAllBytes()!! }
+
+  protected fun assertSubjectAccessRequestUnclaimed(sar: SubjectAccessRequest) {
+    requireNotNull(getSubjectAccessRequest(sar.id)).also {
+      assertThat(it.claimAttempts).isZero
+      assertThat(it.claimDateTime).isNull()
+      assertThat(it.status).isEqualTo(Status.Pending)
+    }
+  }
+
+  protected fun assertSubjectAccessRequestClaimed(sar: SubjectAccessRequest) {
+    requireNotNull(getSubjectAccessRequest(sar.id)).also {
+      assertThat(it.claimAttempts).isEqualTo(1)
+      assertThat(it.claimDateTime).isNotNull
+      assertThat(it.status).isEqualTo(Status.Pending)
+    }
+  }
+
+  protected fun assertItextFailedToResolveResourceUris(
+    sar: SubjectAccessRequest,
+    expectedResourceUris: List<String>,
+  ) {
+    verify(telemetryClient).trackException(capture(exceptionCaptor), capture(propertiesCaptor), anyOrNull())
+
+    assertThat(exceptionCaptor.allValues).hasSizeGreaterThanOrEqualTo(1)
+    assertThat(exceptionCaptor.lastValue).isInstanceOf(SubjectAccessRequestException::class.java)
+
+    val actual = exceptionCaptor.lastValue as SubjectAccessRequestException
+
+    assertThat(actual.message).startsWith("pdf generation failed: errors resolving resources")
+    assertThat(actual.event).isEqualTo(ProcessingEvent.GENERATE_PDF)
+    assertThat(actual.errorCode).isEqualTo(ErrorCode.RESOLVE_INLINE_ATTACHMENT_ERROR)
+    assertThat(actual.subjectAccessRequest?.id).isEqualTo(sar.id)
+    assertThat(actual.params).containsKey("resources")
+    assertThat(actual.params!!["resources"] as Set<String>)
+      .containsExactlyInAnyOrder(*expectedResourceUris.toTypedArray())
+  }
+
+  protected fun assertOpenHtmlToPdfFailedToResolveResourceUris(
+    sar: SubjectAccessRequest,
+    expectedResourceUri: String,
+  ) {
+    verify(telemetryClient).trackException(capture(exceptionCaptor), capture(propertiesCaptor), anyOrNull())
+
+    assertThat(exceptionCaptor.allValues).hasSizeGreaterThanOrEqualTo(1)
+    assertThat(exceptionCaptor.lastValue).isInstanceOf(SubjectAccessRequestPdfResolveResourceException::class.java)
+
+    val actual = exceptionCaptor.lastValue as SubjectAccessRequestPdfResolveResourceException
+
+    assertThat(actual.message).startsWith("pdf generation failed to resolve resource")
+    assertThat(actual.event).isEqualTo(ProcessingEvent.GENERATE_PDF)
+    assertThat(actual.errorCode).isEqualTo(ErrorCode.RESOLVE_INLINE_ATTACHMENT_ERROR)
+    assertThat(actual.subjectAccessRequest?.id).isEqualTo(sar.id)
+    assertThat(actual.params).containsKey("resourceUri")
+    assertThat(actual.params!!["resourceUri"] as String).isEqualTo(expectedResourceUri)
+  }
 
   data class Attachment(
     val serviceConfig: ServiceConfiguration,

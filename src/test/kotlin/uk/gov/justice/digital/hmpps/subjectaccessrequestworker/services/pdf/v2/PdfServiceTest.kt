@@ -58,13 +58,15 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.SubjectA
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.attachments.AttachmentsPdfService
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.createWritablePdfDocument
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.newDocument
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.PdfResourceResolverFactory
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.itext.SubjectAccessRequestIResourceRetriever
 import java.io.FileInputStream
 import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.time.LocalDate
-import java.util.*
+import java.util.UUID
 import kotlin.io.path.toPath
 
 @ExtendWith(MockitoExtension::class)
@@ -77,6 +79,7 @@ class PdfServiceTest {
   private val requestServiceDetail1: RequestServiceDetail = Mockito.mock()
   private val subjectAccessRequestService: SubjectAccessRequestService = Mockito.mock()
   private val pdfResourceResolverFactory: PdfResourceResolverFactory = mock()
+  private val resourceRetriever: SubjectAccessRequestIResourceRetriever = mock()
 
   @TempDir
   lateinit var sarBaseDir: Path
@@ -114,6 +117,9 @@ class PdfServiceTest {
     )
 
     subjectAccessRequest.services.add(requestServiceDetail1)
+
+    whenever(pdfResourceResolverFactory.createIResourceRetrieverFor(subjectAccessRequest))
+      .thenReturn(resourceRetriever)
 
     pdfService = PdfService(
       documentStoreService = documentStoreService,
