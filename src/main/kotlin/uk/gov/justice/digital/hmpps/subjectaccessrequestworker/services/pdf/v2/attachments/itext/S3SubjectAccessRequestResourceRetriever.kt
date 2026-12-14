@@ -10,6 +10,7 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAcc
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.DocumentStoreService
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.InlineAttachmentUrlValidator
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.SubjectAccessRequestPdfResolveResourceException
+import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.net.URL
 
@@ -35,13 +36,26 @@ class S3SubjectAccessRequestResourceRetriever(
         return getAttachmentFromDocumentStore(url)
       }
 
-      log.info("resolving non sar-inline-attachment image url: {}", url.toString())
-      return super.getInputStreamByUrl(url)
+      return defaultGetInputStreamByUrl(url)
     } catch (e: Exception) {
       val wrappedEx = e as? SubjectAccessRequestPdfResolveResourceException
         ?: SubjectAccessRequestPdfResolveResourceException(e, url?.toString(), subjectAccessRequest)
       errors.add(wrappedEx)
       throw wrappedEx
+    }
+  }
+
+  /**
+   * Eagerly read URL content into memory ensuring connection and read failures are caught and propagated before
+   * returning the steam to OpenHtmlToPdf.
+   *
+   * OpenHtmlToPdf may silently ignore exceptions when subsequently reading a stream potentially resulting in a
+   * partial Subject Access Request PDF.
+   */
+  private fun defaultGetInputStreamByUrl(url: URL?): InputStream? {
+    log.info("resolving non sar-inline-attachment image url: {}", url.toString())
+    return super.getInputStreamByUrl(url).use {
+      ByteArrayInputStream(it.readAllBytes())
     }
   }
 
