@@ -12,7 +12,6 @@ import org.apache.commons.lang3.StringUtils
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.config.trackPdfSarEvent
-import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.GENERATE_PDF_ADD_SERVICE_DATA_COMPLETED
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.GENERATE_PDF_ADD_SERVICE_DATA_STATED
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.GENERATE_PDF_BODY_COMPLETED
@@ -244,10 +243,19 @@ class PdfService(
     }
 
     pdfRenderRequest.subjectAccessRequest.getSelectedServices().forEach { service ->
+      val pdfPartialPath = pdfRenderRequest.serviceDataPdfPath(service)
+      val serviceAttachmentsPath = pdfRenderRequest.serviceAttachmentsPdfPath(service)
+      val hasAttachments = serviceAttachmentsPath.toFile().exists()
+
+      val startedProperties = buildList {
+        add("service" to service.serviceName)
+        add("servicePdfSizeBytes" to pdfPartialPath.sizeBytesOrUnknown())
+        if (hasAttachments) add("attachmentsPdfSizeBytes" to serviceAttachmentsPath.sizeBytesOrUnknown())
+      }
       telemetryClient.trackPdfSarEvent(
-        event = GENERATE_PDF_MERGE_SERVICE_PARTIAL_STARTED,
-        pdfRenderRequest = pdfRenderRequest,
-        "service" to service.serviceName,
+        GENERATE_PDF_MERGE_SERVICE_PARTIAL_STARTED,
+        pdfRenderRequest,
+        *startedProperties.toTypedArray(),
       )
 
       subjectAccessRequestService.requireSubjectAccessRequestNotCancelled(
@@ -255,26 +263,41 @@ class PdfService(
         event = GENERATE_PDF_MERGE_SERVICE_PARTIAL_STARTED,
       )
 
-      val pdfPartialPath = pdfRenderRequest.serviceDataPdfPath(service)
-      getReadablePdfDocument(getInputStream(pdfPartialPath)).use { servicePartialPdf ->
-        merger.merge(servicePartialPdf, 1, servicePartialPdf.numberOfPages)
-      }
+      val servicePdfStats = mergePdf(merger, pdfPartialPath)
+      val attachmentsPdfStats = if (hasAttachments) mergePdf(merger, serviceAttachmentsPath) else null
 
-      val serviceAttachmentsPath = pdfRenderRequest.serviceAttachmentsPdfPath(service)
-      if (serviceAttachmentsPath.toFile().exists()) {
-        getReadablePdfDocument(getInputStream(serviceAttachmentsPath)).use { serviceAttachmentsPdf ->
-          merger.merge(serviceAttachmentsPdf, 1, serviceAttachmentsPdf.numberOfPages)
+      val completedProperties = buildList {
+        add("service" to service.serviceName)
+        add("servicePdfPageCount" to servicePdfStats.pageCount.toString())
+        add("servicePdfObjectCount" to servicePdfStats.objectCount.toString())
+        attachmentsPdfStats?.let {
+          add("attachmentsPdfPageCount" to it.pageCount.toString())
+          add("attachmentsPdfObjectCount" to it.objectCount.toString())
         }
       }
       telemetryClient.trackPdfSarEvent(
-        event = ProcessingEvent.GENERATE_PDF_MERGE_SERVICE_PARTIAL_COMPLETED,
-        pdfRenderRequest = pdfRenderRequest,
-        "service" to service.serviceName,
+        GENERATE_PDF_MERGE_SERVICE_PARTIAL_COMPLETED,
+        pdfRenderRequest,
+        *completedProperties.toTypedArray(),
       )
     }
 
     telemetryClient.trackPdfSarEvent(GENERATE_PDF_MERGE_SERVICE_PARTIALS_COMPLETED, pdfRenderRequest)
     reportBodyPdf.numberOfPages
+  }
+
+  private data class MergedPdfStats(val pageCount: Int, val objectCount: Int)
+
+  private fun mergePdf(merger: PdfMerger, pdfPath: Path): MergedPdfStats = getReadablePdfDocument(getInputStream(pdfPath)).use { pdf ->
+    merger.merge(pdf, 1, pdf.numberOfPages)
+    MergedPdfStats(pageCount = pdf.numberOfPages, objectCount = pdf.numberOfPdfObjects)
+  }
+
+  private fun Path.sizeBytesOrUnknown(): String = try {
+    fileSize().toString()
+  } catch (e: Exception) {
+    log.warn("unable to determine pdf size for {}", this, e)
+    "unknown"
   }
 
   private fun generateInternalCoverPage(pdfRenderRequest: PdfRenderRequest, reportBodyPageCount: Int) {
