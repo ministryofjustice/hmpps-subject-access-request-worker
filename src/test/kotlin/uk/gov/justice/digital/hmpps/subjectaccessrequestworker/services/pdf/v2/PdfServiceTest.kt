@@ -1,5 +1,7 @@
 package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2
 
+import com.itextpdf.kernel.pdf.PdfDocument
+import com.itextpdf.kernel.pdf.PdfReader
 import com.itextpdf.layout.element.Paragraph
 import com.microsoft.applicationinsights.TelemetryClient
 import kotlinx.coroutines.test.runTest
@@ -186,6 +188,8 @@ class PdfServiceTest {
 
       assertThat(eventCaptor.allValues).containsExactly(*expectedEvents)
 
+      thenPartialMergeEventsTracked(withAttachments = false)
+
       verify(documentStoreService, times(1))
         .getTemplateVersion(subjectAccessRequest, service1Name)
 
@@ -206,6 +210,27 @@ class PdfServiceTest {
       assertThat(processingEventCaptor.firstValue).isEqualTo(GENERATE_PDF_SERVICE_DATA_ADDED)
       assertThat(processingEventCaptor.secondValue).isEqualTo(GENERATE_PDF_MERGE_SERVICE_PARTIAL_STARTED)
       assertThat(processingEventCaptor.thirdValue).isEqualTo(GENERATE_PDF_FULL_DOCUMENT_MERGE)
+    }
+
+    @Test
+    fun `should record service and attachments pdf metrics when merging a service partial with attachments`() = runTest {
+      mockGetDocumentSuccess()
+
+      whenever(dateService.reportGenerationDate()).thenReturn("1 January 2025")
+      whenever(dateService.reportDateFormat(dateFrom, "Start of record")).thenReturn("1 January 2024")
+      whenever(dateService.reportDateFormat(dateTo)).thenReturn("1 January 2025")
+      doNothing().whenever(subjectAccessRequestService)
+        .requireSubjectAccessRequestNotCancelled(eq(subjectAccessRequest), any())
+
+      val attachmentsPdfPath = pdfRenderRequest.serviceAttachmentsPdfPath(service1Config)
+      Files.createDirectories(attachmentsPdfPath.parent)
+      createWritablePdfDocument(attachmentsPdfPath).use { pdf ->
+        newDocument(pdf).use { doc -> doc.add(Paragraph("attachment content")) }
+      }
+
+      pdfService.renderSubjectAccessRequestPdf(pdfRenderRequest)
+
+      thenPartialMergeEventsTracked(withAttachments = true)
     }
 
     @Test
@@ -476,6 +501,37 @@ class PdfServiceTest {
       assertThat(processingEventCaptor.allValues[2]).isEqualTo(GENERATE_PDF_FULL_DOCUMENT_MERGE)
     }
   }
+
+  private fun thenPartialMergeEventsTracked(withAttachments: Boolean) {
+    val servicePdfPath = pdfRenderRequest.serviceDataPdfPath(service1Config)
+    val attachmentsPdfPath = pdfRenderRequest.serviceAttachmentsPdfPath(service1Config)
+    val (servicePages, serviceObjects) = pageAndObjectCount(servicePdfPath)
+
+    verify(telemetryClient).trackEvent(
+      eq(GENERATE_PDF_MERGE_SERVICE_PARTIAL_STARTED.name),
+      argThat<Map<String, String>> {
+        this["service"] == service1Name &&
+          this["servicePdfSizeBytes"] == Files.size(servicePdfPath).toString() &&
+          this["attachmentsPdfSizeBytes"] == (if (withAttachments) Files.size(attachmentsPdfPath).toString() else null)
+      },
+      isNull(),
+    )
+
+    val (attachmentPages, attachmentObjects) = if (withAttachments) pageAndObjectCount(attachmentsPdfPath) else (null to null)
+    verify(telemetryClient).trackEvent(
+      eq(GENERATE_PDF_MERGE_SERVICE_PARTIAL_COMPLETED.name),
+      argThat<Map<String, String>> {
+        this["service"] == service1Name &&
+          this["servicePdfPageCount"] == servicePages.toString() &&
+          this["servicePdfObjectCount"] == serviceObjects.toString() &&
+          this["attachmentsPdfPageCount"] == attachmentPages?.toString() &&
+          this["attachmentsPdfObjectCount"] == attachmentObjects?.toString()
+      },
+      isNull(),
+    )
+  }
+
+  private fun pageAndObjectCount(path: Path): Pair<Int, Int> = PdfDocument(PdfReader(path.toFile())).use { it.numberOfPages to it.numberOfPdfObjects }
 
   private fun getHtmlInputStream(path: Path): InputStream = FileInputStream(path.toFile())
 
