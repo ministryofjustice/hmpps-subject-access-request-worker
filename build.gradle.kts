@@ -1,5 +1,5 @@
 plugins {
-  id("uk.gov.justice.hmpps.gradle-spring-boot") version "11.1.2"
+  id("uk.gov.justice.hmpps.gradle-spring-boot") version "11.1.4"
   kotlin("plugin.spring") version "2.4.21"
   kotlin("plugin.jpa") version "2.4.21"
 }
@@ -27,20 +27,20 @@ dependencies {
   implementation("org.springframework.boot:spring-boot-starter-webflux")
   implementation("org.springframework.boot:spring-boot-starter-data-jpa")
   implementation("org.springframework.boot:spring-boot-starter-flyway")
-  implementation("org.json:json:20260814")
+  implementation("org.json:json:20261213")
   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-reactor")
   implementation("com.itextpdf:itext7-core:9.8.1")
   implementation("com.itextpdf:html2pdf:6.3.4")
   implementation("org.springframework.boot:spring-boot-starter-mustache")
   implementation("org.springframework.boot:spring-boot-jackson2")
   implementation("com.github.spullara.mustache.java:compiler:0.9.14")
-  implementation("com.github.jknack:handlebars:4.5.8")
+  implementation("com.github.jknack:handlebars:4.6.1")
   implementation("org.apache.commons:commons-lang3:3.22.0")
-  implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.23.0")
-  implementation("io.sentry:sentry-spring-boot-4:8.65.1")
-  implementation("io.sentry:sentry-logback:8.65.1")
+  implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.23.1")
+  implementation("io.sentry:sentry-spring-boot-4:8.68.0")
+  implementation("io.sentry:sentry-logback:8.68.0")
   implementation("commons-io:commons-io:2.22.0")
-  implementation("aws.sdk.kotlin:s3:1.9.44")
+  implementation("aws.sdk.kotlin:s3:1.9.57")
   implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0")
   // Temporarily pin swagger-ui for dompurify issues CVE-2026-11680(2-4)
   constraints {
@@ -52,7 +52,7 @@ dependencies {
   runtimeOnly("org.postgresql:postgresql:42.7.15")
   runtimeOnly("org.flywaydb:flyway-database-postgresql")
   implementation("org.apache.commons:commons-csv:1.14.1")
-  implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.23.0")
+  implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.23.1")
   implementation("com.github.ben-manes.caffeine:caffeine:3.3.1")
   implementation("net.javacrumbs.shedlock:shedlock-provider-jdbc-template:7.12.0")
   implementation("com.openhtmltopdf:openhtmltopdf-pdfbox:1.0.10")
