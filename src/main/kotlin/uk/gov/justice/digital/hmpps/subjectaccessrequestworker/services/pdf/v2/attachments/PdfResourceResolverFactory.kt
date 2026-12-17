@@ -5,9 +5,8 @@ import com.microsoft.applicationinsights.TelemetryClient
 import com.openhtmltopdf.extend.FSStreamFactory
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.DocumentStoreService
-import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.itext.DefaultSubjectAccessRequestResourceRetriever
-import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.itext.S3SubjectAccessRequestResourceRetriever
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.itext.SubjectAccessRequestIResourceRetriever
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.itext.SubjectAccessRequestResourceRetriever
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.openhtmltopdf.DefaultSubjectAccessRequestHttpStreamFactory
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.openhtmltopdf.S3SubjectAccessRequestFSStreamFactory
 
@@ -19,12 +18,20 @@ interface PdfResourceResolverFactory {
 /**
  * PdfResourceResolverFactory returning the default IResourceRetriever and FSStreamFactory implementations.
  */
-class DefaultPdfResourceResolverFactory : PdfResourceResolverFactory {
+class DefaultPdfResourceResolverFactory(
+  val documentStoreService: DocumentStoreService,
+  val inlineAttachmentUrlValidator: InlineAttachmentUrlValidator,
+  val telemetryClient: TelemetryClient,
+) : PdfResourceResolverFactory {
   override fun createIResourceRetrieverFor(
     subjectAccessRequest: SubjectAccessRequest,
-  ): SubjectAccessRequestIResourceRetriever = DefaultSubjectAccessRequestResourceRetriever(
-    subjectAccessRequest = subjectAccessRequest,
+  ): SubjectAccessRequestIResourceRetriever = SubjectAccessRequestResourceRetriever(
     proxy = DefaultResourceRetriever(),
+    subjectAccessRequest = subjectAccessRequest,
+    documentStoreService = documentStoreService,
+    s3InlineAttachmentsEnabled = false,
+    inlineAttachmentUrlValidator = inlineAttachmentUrlValidator,
+    telemetryClient = telemetryClient,
   )
 
   override fun createFSStreamFactoryFor(
@@ -44,14 +51,12 @@ class S3PdfResourceResolverFactory(
 
   override fun createIResourceRetrieverFor(
     subjectAccessRequest: SubjectAccessRequest,
-  ): SubjectAccessRequestIResourceRetriever = S3SubjectAccessRequestResourceRetriever(
-    proxy = DefaultSubjectAccessRequestResourceRetriever(
-      subjectAccessRequest = subjectAccessRequest,
-      proxy = DefaultResourceRetriever(),
-    ),
-    inlineAttachmentUrlValidator = inlineAttachmentUrlValidator,
+  ): SubjectAccessRequestIResourceRetriever = SubjectAccessRequestResourceRetriever(
+    proxy = DefaultResourceRetriever(),
     subjectAccessRequest = subjectAccessRequest,
     documentStoreService = documentStoreService,
+    s3InlineAttachmentsEnabled = true,
+    inlineAttachmentUrlValidator = inlineAttachmentUrlValidator,
     telemetryClient = telemetryClient,
   )
 

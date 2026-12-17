@@ -39,7 +39,15 @@ class RenderConfig {
     havingValue = "default",
     matchIfMissing = true,
   )
-  fun defaultPdfResourceResolverFactory(): PdfResourceResolverFactory = DefaultPdfResourceResolverFactory().also {
+  fun defaultPdfResourceResolverFactory(
+    documentStoreService: DocumentStoreService,
+    inlineAttachmentUrlValidator: InlineAttachmentUrlValidator,
+    telemetryClient: TelemetryClient,
+  ): PdfResourceResolverFactory = DefaultPdfResourceResolverFactory(
+    documentStoreService,
+    inlineAttachmentUrlValidator,
+    telemetryClient,
+  ).also {
     log.info("configured application-pdf-uri-retriever: {}", it::class.simpleName)
   }
 

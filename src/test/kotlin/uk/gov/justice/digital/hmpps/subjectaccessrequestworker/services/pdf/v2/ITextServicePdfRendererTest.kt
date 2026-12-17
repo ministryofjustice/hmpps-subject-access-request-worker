@@ -6,6 +6,7 @@ import com.itextpdf.kernel.pdf.canvas.parser.PdfTextExtractor
 import com.itextpdf.kernel.pdf.canvas.parser.listener.SimpleTextExtractionStrategy
 import com.itextpdf.kernel.pdf.xobject.PdfImageXObject
 import com.itextpdf.styledxmlparser.resolver.resource.IResourceRetriever
+import com.microsoft.applicationinsights.TelemetryClient
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -21,11 +22,13 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.SubjectAccessRequestException
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.DocumentStoreService
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.getInputStream
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.getReadablePdfDocument
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.InlineAttachmentUrlValidator
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.PdfResourceResolverFactory
-import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.itext.DefaultSubjectAccessRequestResourceRetriever
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.itext.SubjectAccessRequestIResourceRetriever
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.itext.SubjectAccessRequestResourceRetriever
 import java.io.IOException
 import java.net.URI
 import java.nio.file.Path
@@ -40,11 +43,18 @@ class ITextServicePdfRendererTest {
 
   private val subjectAccessRequest: SubjectAccessRequest = mock()
   private val pdfResourceResolverFactory: PdfResourceResolverFactory = mock()
-  private val delegateIResourceRetriever: IResourceRetriever = mock()
+  private val proxyIResourceRetriever: IResourceRetriever = mock()
+  private val documentStoreService: DocumentStoreService = mock()
+  private val inlineAttachmentUrlValidator: InlineAttachmentUrlValidator = mock()
+  private val telemetryClient: TelemetryClient = mock()
 
-  private val resourceRetriever: SubjectAccessRequestIResourceRetriever = DefaultSubjectAccessRequestResourceRetriever(
-    subjectAccessRequest,
-    delegateIResourceRetriever,
+  private val resourceRetriever: SubjectAccessRequestIResourceRetriever = SubjectAccessRequestResourceRetriever(
+    proxy = proxyIResourceRetriever,
+    subjectAccessRequest = subjectAccessRequest,
+    documentStoreService = documentStoreService,
+    inlineAttachmentUrlValidator = inlineAttachmentUrlValidator,
+    s3InlineAttachmentsEnabled = false,
+    telemetryClient = telemetryClient,
   )
 
   private val renderer = ITextServicePdfRenderer(pdfResourceResolverFactory)
@@ -124,7 +134,7 @@ class ITextServicePdfRendererTest {
 
     val outputPath = tempDir.resolve("service.pdf")
 
-    whenever(delegateIResourceRetriever.getByteArrayByUrl(imgUrl))
+    whenever(proxyIResourceRetriever.getByteArrayByUrl(imgUrl))
       .thenReturn(imgBytes)
 
     renderer.generateServicePdf(pdfRenderRequest, outputPath, html.byteInputStream())
@@ -144,7 +154,7 @@ class ITextServicePdfRendererTest {
       val imageBytes = PdfImageXObject(imageStream).imageBytes
       assertThat(imageBytes).isEqualTo(imgBytes)
 
-      verify(delegateIResourceRetriever, times(1)).getByteArrayByUrl(imgUrl)
+      verify(proxyIResourceRetriever, times(1)).getByteArrayByUrl(imgUrl)
     }
   }
 
@@ -159,9 +169,9 @@ class ITextServicePdfRendererTest {
 
     val outputPath = tempDir.resolve("service.pdf")
 
-    whenever(delegateIResourceRetriever.getByteArrayByUrl(img1Url))
+    whenever(proxyIResourceRetriever.getByteArrayByUrl(img1Url))
       .thenThrow(getImageException)
-    whenever(delegateIResourceRetriever.getByteArrayByUrl(img2Url))
+    whenever(proxyIResourceRetriever.getByteArrayByUrl(img2Url))
       .thenThrow(getImageException)
 
     val actual = assertThrows<SubjectAccessRequestException> {
@@ -173,8 +183,8 @@ class ITextServicePdfRendererTest {
     assertThat(actual.params!!).containsKey("resources")
     assertThat(actual.params["resources"] as Set<String>).isEqualTo(setOf(img1Url.toString(), img2Url.toString()))
 
-    verify(delegateIResourceRetriever, atLeast(1)).getByteArrayByUrl(img1Url)
-    verify(delegateIResourceRetriever, atLeast(1)).getByteArrayByUrl(img2Url)
+    verify(proxyIResourceRetriever, atLeast(1)).getByteArrayByUrl(img1Url)
+    verify(proxyIResourceRetriever, atLeast(1)).getByteArrayByUrl(img2Url)
   }
 
   private fun pageText(
