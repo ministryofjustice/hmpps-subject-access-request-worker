@@ -27,8 +27,9 @@ class ITextServicePdfRenderer(
     servicePdfPath: Path,
     serviceHtml: InputStream,
   ): ServiceHtmlStats {
-    val sarResourceRetriever =
-      pdfResourceResolverFactory.createIResourceRetrieverFor(pdfRenderRequest.subjectAccessRequest)
+    val sarResourceRetriever = pdfResourceResolverFactory.createIResourceRetrieverFor(
+      subjectAccessRequest = pdfRenderRequest.subjectAccessRequest,
+    )
     val converterProperties = ConverterProperties().apply { resourceRetriever = sarResourceRetriever }
 
     return createWritablePdfDocument(output = servicePdfPath).use { pdf ->

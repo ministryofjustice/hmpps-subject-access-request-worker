@@ -1,6 +1,6 @@
 package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.itext
 
-import com.itextpdf.styledxmlparser.resolver.resource.DefaultResourceRetriever
+import com.itextpdf.styledxmlparser.resolver.resource.IResourceRetriever
 import org.slf4j.LoggerFactory
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.SubjectAccessRequestPdfResolveResourceException
@@ -9,8 +9,8 @@ import java.net.URL
 
 class DefaultSubjectAccessRequestResourceRetriever(
   private val subjectAccessRequest: SubjectAccessRequest,
-) : DefaultResourceRetriever(),
-  SubjectAccessRequestIResourceRetriever {
+  private val proxy: IResourceRetriever,
+) : SubjectAccessRequestIResourceRetriever {
 
   companion object {
     private val log = LoggerFactory.getLogger(DefaultSubjectAccessRequestResourceRetriever::class.java)
@@ -26,8 +26,18 @@ class DefaultSubjectAccessRequestResourceRetriever(
    * Subject Access Request PDF.
    */
   override fun getInputStreamByUrl(url: URL?): InputStream? = try {
-    super.getInputStreamByUrl(url).use { it.readAllBytes().inputStream() }
+    proxy.getInputStreamByUrl(url).use { it.readAllBytes().inputStream() }
   } catch (ex: Exception) {
+    throw captureError(ex, url)
+  }
+
+  override fun getByteArrayByUrl(url: URL?): ByteArray? = try {
+    proxy.getByteArrayByUrl(url)
+  } catch (ex: Exception) {
+    throw captureError(ex, url)
+  }
+
+  private fun captureError(ex: Exception, url: URL?): SubjectAccessRequestPdfResolveResourceException {
     log.error("error resolving pdf resource by url, {}", url, ex)
     val wrappedEx = ex as? SubjectAccessRequestPdfResolveResourceException
       ?: SubjectAccessRequestPdfResolveResourceException(

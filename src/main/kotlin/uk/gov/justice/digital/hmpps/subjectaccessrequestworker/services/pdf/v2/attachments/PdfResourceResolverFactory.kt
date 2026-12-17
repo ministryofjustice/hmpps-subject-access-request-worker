@@ -1,5 +1,6 @@
 package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments
 
+import com.itextpdf.styledxmlparser.resolver.resource.DefaultResourceRetriever
 import com.microsoft.applicationinsights.TelemetryClient
 import com.openhtmltopdf.extend.FSStreamFactory
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
@@ -21,7 +22,10 @@ interface PdfResourceResolverFactory {
 class DefaultPdfResourceResolverFactory : PdfResourceResolverFactory {
   override fun createIResourceRetrieverFor(
     subjectAccessRequest: SubjectAccessRequest,
-  ): SubjectAccessRequestIResourceRetriever = DefaultSubjectAccessRequestResourceRetriever(subjectAccessRequest)
+  ): SubjectAccessRequestIResourceRetriever = DefaultSubjectAccessRequestResourceRetriever(
+    subjectAccessRequest = subjectAccessRequest,
+    proxy = DefaultResourceRetriever(),
+  )
 
   override fun createFSStreamFactoryFor(
     subjectAccessRequest: SubjectAccessRequest,
@@ -41,6 +45,10 @@ class S3PdfResourceResolverFactory(
   override fun createIResourceRetrieverFor(
     subjectAccessRequest: SubjectAccessRequest,
   ): SubjectAccessRequestIResourceRetriever = S3SubjectAccessRequestResourceRetriever(
+    proxy = DefaultSubjectAccessRequestResourceRetriever(
+      subjectAccessRequest = subjectAccessRequest,
+      proxy = DefaultResourceRetriever(),
+    ),
     inlineAttachmentUrlValidator = inlineAttachmentUrlValidator,
     subjectAccessRequest = subjectAccessRequest,
     documentStoreService = documentStoreService,

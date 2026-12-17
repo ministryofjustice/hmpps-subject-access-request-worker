@@ -1,6 +1,6 @@
 package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.itext
 
-import com.itextpdf.styledxmlparser.resolver.resource.DefaultResourceRetriever
+import com.itextpdf.styledxmlparser.resolver.resource.IResourceRetriever
 import com.microsoft.applicationinsights.TelemetryClient
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
@@ -15,12 +15,12 @@ import java.io.InputStream
 import java.net.URL
 
 class S3SubjectAccessRequestResourceRetriever(
+  private val proxy: IResourceRetriever,
   private val subjectAccessRequest: SubjectAccessRequest,
   private val documentStoreService: DocumentStoreService,
   private val inlineAttachmentUrlValidator: InlineAttachmentUrlValidator,
   private val telemetryClient: TelemetryClient,
-) : DefaultResourceRetriever(),
-  SubjectAccessRequestIResourceRetriever {
+) : SubjectAccessRequestIResourceRetriever {
 
   companion object {
     private val log = LoggerFactory.getLogger(S3SubjectAccessRequestResourceRetriever::class.java)
@@ -28,21 +28,28 @@ class S3SubjectAccessRequestResourceRetriever(
 
   private val errors = mutableListOf<SubjectAccessRequestPdfResolveResourceException>()
 
-  override fun getInputStreamByUrl(url: URL?): InputStream? {
-    try {
-      if (inlineAttachmentUrlValidator.urlHasSarInlineAttachmentHost(url)) {
-        log.info("resolving sar-inline-attachment image url: {}", url.toString())
-        inlineAttachmentUrlValidator.validateBelongsToSubjectAccessRequest(url!!, subjectAccessRequest)
-        return getAttachmentFromDocumentStore(url)
-      }
-
-      return defaultGetInputStreamByUrl(url)
-    } catch (e: Exception) {
-      val wrappedEx = e as? SubjectAccessRequestPdfResolveResourceException
-        ?: SubjectAccessRequestPdfResolveResourceException(e, url?.toString(), subjectAccessRequest)
-      errors.add(wrappedEx)
-      throw wrappedEx
+  override fun getInputStreamByUrl(url: URL?): InputStream? = try {
+    if (inlineAttachmentUrlValidator.urlHasSarInlineAttachmentHost(url)) {
+      log.info("resolving sar-inline-attachment image url: {}", url.toString())
+      inlineAttachmentUrlValidator.validateBelongsToSubjectAccessRequest(url!!, subjectAccessRequest)
+      getAttachmentFromDocumentStore(url)
+    } else {
+      defaultGetInputStreamByUrl(url)
     }
+  } catch (ex: Exception) {
+    throw captureError(ex, url)
+  }
+
+  override fun getByteArrayByUrl(url: URL?): ByteArray? = try {
+    if (inlineAttachmentUrlValidator.urlHasSarInlineAttachmentHost(url)) {
+      log.info("resolving sar-inline-attachment image url: {}", url.toString())
+      inlineAttachmentUrlValidator.validateBelongsToSubjectAccessRequest(url!!, subjectAccessRequest)
+      getAttachmentFromDocumentStore(url).use { it.readBytes() }
+    } else {
+      proxy.getByteArrayByUrl(url)
+    }
+  } catch (ex: Exception) {
+    throw captureError(ex, url)
   }
 
   /**
@@ -54,7 +61,7 @@ class S3SubjectAccessRequestResourceRetriever(
    */
   private fun defaultGetInputStreamByUrl(url: URL?): InputStream? {
     log.info("resolving non sar-inline-attachment image url: {}", url.toString())
-    return super.getInputStreamByUrl(url).use {
+    return proxy.getInputStreamByUrl(url).use {
       ByteArrayInputStream(it.readAllBytes())
     }
   }
@@ -70,6 +77,13 @@ class S3SubjectAccessRequestResourceRetriever(
         "sizeBytes" to it.available().toString(),
       )
     }
+  }
+
+  private fun captureError(ex: Exception, url: URL?): SubjectAccessRequestPdfResolveResourceException {
+    val wrappedEx = ex as? SubjectAccessRequestPdfResolveResourceException
+      ?: SubjectAccessRequestPdfResolveResourceException(ex, url?.toString(), subjectAccessRequest)
+    errors.add(wrappedEx)
+    return wrappedEx
   }
 
   private fun URL.inlineAttachmentDocumentKey(): String = this.path.removePrefix("/")
