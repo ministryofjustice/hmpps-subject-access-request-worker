@@ -20,6 +20,7 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.config.PdfUriRetrievalStrategy
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.SubjectAccessRequestException
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.DocumentStoreService
@@ -53,7 +54,7 @@ class ITextServicePdfRendererTest {
     subjectAccessRequest = subjectAccessRequest,
     documentStoreService = documentStoreService,
     inlineAttachmentUrlValidator = inlineAttachmentUrlValidator,
-    s3InlineAttachmentsEnabled = false,
+    pdfUriRetrievalStrategy = PdfUriRetrievalStrategy.DEFAULT,
     telemetryClient = telemetryClient,
   )
 
@@ -88,7 +89,11 @@ class ITextServicePdfRendererTest {
   fun `should return the number of converted elements and no image count`() = runTest {
     val outputPath = tempDir.resolve("service.pdf")
 
-    val stats = renderer.generateServicePdf(pdfRenderRequest, outputPath, "<h1>Title</h1><p>one</p><p>two</p>".byteInputStream())
+    val stats = renderer.generateServicePdf(
+      pdfRenderRequest,
+      outputPath,
+      "<h1>Title</h1><p>one</p><p>two</p>".byteInputStream(),
+    )
 
     assertThat(stats).isEqualTo(ServiceHtmlStats(elementCount = 3, imageCount = null))
   }
@@ -192,5 +197,7 @@ class ITextServicePdfRendererTest {
     pageNumber: Int,
   ) = PdfTextExtractor.getTextFromPage(pdf.getPage(pageNumber), SimpleTextExtractionStrategy())
 
-  private fun getImageBytes() = this::class.java.classLoader.getResourceAsStream("integration-tests/attachments/small.jpg").readBytes()
+  private fun getImageBytes() = this::class.java.classLoader.getResourceAsStream(
+    "integration-tests/attachments/small.jpg",
+  ).readBytes()
 }

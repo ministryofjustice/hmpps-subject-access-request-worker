@@ -20,7 +20,7 @@ import java.time.LocalDateTime
 @TestPropertySource(
   properties = [
     "application.service-renderer=openhtmltopdf",
-    "application.pdf-uri-retriever=s3",
+    "application.pdf-uri-retrieval-strategy=s3",
   ],
 )
 class OpenHtmlToPdfInlineAttachmentsS3UrlResolverIntTest : BaseProcessorInlineAttachmentsIntTest() {
@@ -187,7 +187,7 @@ class OpenHtmlToPdfInlineAttachmentsS3UrlResolverIntTest : BaseProcessorInlineAt
 
     assertOpenHtmlToPdfFailedToResolveResourceUris(
       sar = sar,
-      expectedResourceUri = "/83f1f9af-1036-4273-8252-633f6c7cc1d6/mock-service-openhtmltopdf-s3-inline-attachments/inline-attachments/35eab234-d32f-4008-9ad7-9af5aef7e985.jpg",
+      expectedResourceUri = "https://sar-inline-attachments/83f1f9af-1036-4273-8252-633f6c7cc1d6/mock-service-openhtmltopdf-s3-inline-attachments/inline-attachments/35eab234-d32f-4008-9ad7-9af5aef7e985.jpg",
     )
   }
 }

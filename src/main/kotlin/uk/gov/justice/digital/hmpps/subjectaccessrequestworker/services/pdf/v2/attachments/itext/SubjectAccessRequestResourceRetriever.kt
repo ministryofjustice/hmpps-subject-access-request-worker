@@ -4,6 +4,7 @@ import com.itextpdf.styledxmlparser.resolver.resource.IResourceRetriever
 import com.microsoft.applicationinsights.TelemetryClient
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.config.PdfUriRetrievalStrategy
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.config.trackSarEvent
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.RESOLVE_INLINE_ATTACHMENT
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
@@ -26,7 +27,7 @@ class SubjectAccessRequestResourceRetriever(
   private val subjectAccessRequest: SubjectAccessRequest,
   private val documentStoreService: DocumentStoreService,
   private val inlineAttachmentUrlValidator: InlineAttachmentUrlValidator,
-  private val s3InlineAttachmentsEnabled: Boolean,
+  private val pdfUriRetrievalStrategy: PdfUriRetrievalStrategy,
   private val telemetryClient: TelemetryClient,
 ) : SubjectAccessRequestIResourceRetriever {
 
@@ -44,7 +45,7 @@ class SubjectAccessRequestResourceRetriever(
 
   private fun getResourceBytes(url: URL?): ByteArray? {
     try {
-      if (s3InlineAttachmentsEnabled && inlineAttachmentUrlValidator.urlHasSarInlineAttachmentHost(url)) {
+      if (s3InlineAttachmentsEnabled() && inlineAttachmentUrlValidator.urlHasSarInlineAttachmentHost(url)) {
         log.info("s3 inline attachments enabled processing url: {} with SAR S3 url retriever", url.toString())
 
         inlineAttachmentUrlValidator.validateBelongsToSubjectAccessRequest(url!!, subjectAccessRequest)
@@ -85,4 +86,6 @@ class SubjectAccessRequestResourceRetriever(
   }
 
   private fun URL.inlineAttachmentDocumentKey(): String = this.path.removePrefix("/")
+
+  private fun s3InlineAttachmentsEnabled(): Boolean = pdfUriRetrievalStrategy == PdfUriRetrievalStrategy.S3
 }

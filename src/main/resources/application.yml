@@ -191,4 +191,4 @@ springdoc:
 
 application:
   service-renderer: openhtmltopdf
-  pdf-uri-retriever: default
+  pdf-uri-retrieval-strategy: default

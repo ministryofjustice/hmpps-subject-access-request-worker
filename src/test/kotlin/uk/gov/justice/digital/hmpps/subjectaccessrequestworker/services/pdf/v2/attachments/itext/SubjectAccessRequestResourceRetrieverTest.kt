@@ -15,6 +15,7 @@ import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoMoreInteractions
 import org.mockito.kotlin.whenever
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.config.PdfUriRetrievalStrategy
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.events.ProcessingEvent.RESOLVE_INLINE_ATTACHMENT
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.DocumentStoreService
@@ -36,19 +37,19 @@ class SubjectAccessRequestResourceRetrieverTest {
   private val url = URI.create("http://localhost:4321/nope-no-exist").toURL()
 
   private fun getSarResourceRetriever(
-    s3InlineAttachmentsEnabled: Boolean,
+    pdfUriRetrievalStrategy: PdfUriRetrievalStrategy,
   ): SubjectAccessRequestResourceRetriever = SubjectAccessRequestResourceRetriever(
     proxy,
     subjectAccessRequest,
     documentStoreService,
     inlineAttachmentUrlValidator,
-    s3InlineAttachmentsEnabled,
+    pdfUriRetrievalStrategy,
     telemetryClient,
   )
 
   @Nested
-  inner class GetByteArrayByUrlS3InlineAttachmentsDisabled {
-    private val resourceRetriever = getSarResourceRetriever(s3InlineAttachmentsEnabled = false)
+  inner class GetByteArrayByUrlDefaultPdfUriRetrievalStrategy {
+    private val resourceRetriever = getSarResourceRetriever(PdfUriRetrievalStrategy.DEFAULT)
 
     @Test
     fun `should return byte array from proxy`() {
@@ -90,8 +91,8 @@ class SubjectAccessRequestResourceRetrieverTest {
   }
 
   @Nested
-  inner class GetInputStreamByUrlS3InlineAttachmentsDisabled {
-    private val resourceRetriever = getSarResourceRetriever(s3InlineAttachmentsEnabled = false)
+  inner class GetInputStreamByUrlDefaultPdfUriRetrievalStrategy {
+    private val resourceRetriever = getSarResourceRetriever(PdfUriRetrievalStrategy.DEFAULT)
 
     @Test
     fun `should return byte array from proxy`() {
@@ -134,9 +135,9 @@ class SubjectAccessRequestResourceRetrieverTest {
   }
 
   @Nested
-  inner class GetByteArrayByUrlS3InlineAttachmentsEnabled {
+  inner class GetByteArrayByUrlS3PdfUriRetrievalStrategy {
 
-    private val resourceRetriever = getSarResourceRetriever(s3InlineAttachmentsEnabled = true)
+    private val resourceRetriever = getSarResourceRetriever(PdfUriRetrievalStrategy.S3)
     private val documentKey = "${UUID.randomUUID()}/wiremock-test-service/image1234.jpg"
     private val url = URI("http://sar-inline-attachments/$documentKey").toURL()
 
@@ -244,11 +245,10 @@ class SubjectAccessRequestResourceRetrieverTest {
     }
   }
 
-
   @Nested
-  inner class GetInputStreamByUrlS3InlineAttachmentsEnabled {
+  inner class GetInputStreamByUrlS3PdfUriRetrievalStrategy {
 
-    private val resourceRetriever = getSarResourceRetriever(s3InlineAttachmentsEnabled = true)
+    private val resourceRetriever = getSarResourceRetriever(PdfUriRetrievalStrategy.S3)
     private val documentKey = "${UUID.randomUUID()}/wiremock-test-service/image1234.jpg"
     private val url = URI("http://sar-inline-attachments/$documentKey").toURL()
 
