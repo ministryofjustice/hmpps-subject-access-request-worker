@@ -20,7 +20,7 @@ import java.time.LocalDateTime
 @TestPropertySource(
   properties = [
     "application.service-renderer=itext",
-    "application.pdf-uri-retriever=s3",
+    "application.pdf-uri-retrieval-strategy=s3",
   ],
 )
 class ItextInlineAttachmentsS3UrlResolverIntTest : BaseProcessorInlineAttachmentsIntTest() {

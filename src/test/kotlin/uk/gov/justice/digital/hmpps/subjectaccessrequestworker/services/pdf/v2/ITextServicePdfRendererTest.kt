@@ -5,6 +5,8 @@ import com.itextpdf.kernel.pdf.PdfName
 import com.itextpdf.kernel.pdf.canvas.parser.PdfTextExtractor
 import com.itextpdf.kernel.pdf.canvas.parser.listener.SimpleTextExtractionStrategy
 import com.itextpdf.kernel.pdf.xobject.PdfImageXObject
+import com.itextpdf.styledxmlparser.resolver.resource.IResourceRetriever
+import com.microsoft.applicationinsights.TelemetryClient
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -14,22 +16,20 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.atLeast
-import org.mockito.kotlin.doReturn
-import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.mock
-import org.mockito.kotlin.spy
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.config.PdfUriRetrievalStrategy
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.SubjectAccessRequestException
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.DocumentStoreService
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.getInputStream
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.getReadablePdfDocument
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.InlineAttachmentUrlValidator
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.PdfResourceResolverFactory
-import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.SubjectAccessRequestPdfResolveResourceException
-import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.itext.DefaultSubjectAccessRequestResourceRetriever
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.itext.SubjectAccessRequestIResourceRetriever
-import java.io.ByteArrayInputStream
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.itext.SubjectAccessRequestResourceRetriever
 import java.io.IOException
 import java.net.URI
 import java.nio.file.Path
@@ -44,10 +44,18 @@ class ITextServicePdfRendererTest {
 
   private val subjectAccessRequest: SubjectAccessRequest = mock()
   private val pdfResourceResolverFactory: PdfResourceResolverFactory = mock()
-  private val resourceRetriever: SubjectAccessRequestIResourceRetriever = spy(
-    DefaultSubjectAccessRequestResourceRetriever(
-      subjectAccessRequest,
-    ),
+  private val proxyIResourceRetriever: IResourceRetriever = mock()
+  private val documentStoreService: DocumentStoreService = mock()
+  private val inlineAttachmentUrlValidator: InlineAttachmentUrlValidator = mock()
+  private val telemetryClient: TelemetryClient = mock()
+
+  private val resourceRetriever: SubjectAccessRequestIResourceRetriever = SubjectAccessRequestResourceRetriever(
+    proxy = proxyIResourceRetriever,
+    subjectAccessRequest = subjectAccessRequest,
+    documentStoreService = documentStoreService,
+    inlineAttachmentUrlValidator = inlineAttachmentUrlValidator,
+    pdfUriRetrievalStrategy = PdfUriRetrievalStrategy.DEFAULT,
+    telemetryClient = telemetryClient,
   )
 
   private val renderer = ITextServicePdfRenderer(pdfResourceResolverFactory)
@@ -81,7 +89,11 @@ class ITextServicePdfRendererTest {
   fun `should return the number of converted elements and no image count`() = runTest {
     val outputPath = tempDir.resolve("service.pdf")
 
-    val stats = renderer.generateServicePdf(pdfRenderRequest, outputPath, "<h1>Title</h1><p>one</p><p>two</p>".byteInputStream())
+    val stats = renderer.generateServicePdf(
+      pdfRenderRequest,
+      outputPath,
+      "<h1>Title</h1><p>one</p><p>two</p>".byteInputStream(),
+    )
 
     assertThat(stats).isEqualTo(ServiceHtmlStats(elementCount = 3, imageCount = null))
   }
@@ -127,11 +139,8 @@ class ITextServicePdfRendererTest {
 
     val outputPath = tempDir.resolve("service.pdf")
 
-    doReturn(ByteArrayInputStream(imgBytes))
-      .`when`(resourceRetriever).getInputStreamByUrl(imgUrl)
-
-    doReturn(emptyList<SubjectAccessRequestPdfResolveResourceException>())
-      .`when`(resourceRetriever).getErrors()
+    whenever(proxyIResourceRetriever.getByteArrayByUrl(imgUrl))
+      .thenReturn(imgBytes)
 
     renderer.generateServicePdf(pdfRenderRequest, outputPath, html.byteInputStream())
 
@@ -150,8 +159,7 @@ class ITextServicePdfRendererTest {
       val imageBytes = PdfImageXObject(imageStream).imageBytes
       assertThat(imageBytes).isEqualTo(imgBytes)
 
-      verify(resourceRetriever, times(1)).getInputStreamByUrl(imgUrl)
-      verify(resourceRetriever, times(1)).getErrors()
+      verify(proxyIResourceRetriever, times(1)).getByteArrayByUrl(imgUrl)
     }
   }
 
@@ -166,23 +174,10 @@ class ITextServicePdfRendererTest {
 
     val outputPath = tempDir.resolve("service.pdf")
 
-    doThrow(getImageException).`when`(resourceRetriever)
-      .getInputStreamByUrl(img1Url)
-    doThrow(getImageException).`when`(resourceRetriever)
-      .getInputStreamByUrl(img2Url)
-
-    doReturn(
-      listOf(
-        SubjectAccessRequestPdfResolveResourceException(
-          cause = getImageException,
-          resourceUri = img1Url.toString(),
-        ),
-        SubjectAccessRequestPdfResolveResourceException(
-          cause = getImageException,
-          resourceUri = img2Url.toString(),
-        ),
-      ),
-    ).`when`(resourceRetriever).getErrors()
+    whenever(proxyIResourceRetriever.getByteArrayByUrl(img1Url))
+      .thenThrow(getImageException)
+    whenever(proxyIResourceRetriever.getByteArrayByUrl(img2Url))
+      .thenThrow(getImageException)
 
     val actual = assertThrows<SubjectAccessRequestException> {
       renderer.generateServicePdf(pdfRenderRequest, outputPath, html.byteInputStream())
@@ -193,9 +188,8 @@ class ITextServicePdfRendererTest {
     assertThat(actual.params!!).containsKey("resources")
     assertThat(actual.params["resources"] as Set<String>).isEqualTo(setOf(img1Url.toString(), img2Url.toString()))
 
-    verify(resourceRetriever, atLeast(1)).getInputStreamByUrl(img1Url)
-    verify(resourceRetriever, atLeast(1)).getInputStreamByUrl(img2Url)
-    verify(resourceRetriever, times(1)).getErrors()
+    verify(proxyIResourceRetriever, atLeast(1)).getByteArrayByUrl(img1Url)
+    verify(proxyIResourceRetriever, atLeast(1)).getByteArrayByUrl(img2Url)
   }
 
   private fun pageText(
@@ -203,5 +197,7 @@ class ITextServicePdfRendererTest {
     pageNumber: Int,
   ) = PdfTextExtractor.getTextFromPage(pdf.getPage(pageNumber), SimpleTextExtractionStrategy())
 
-  private fun getImageBytes() = this::class.java.classLoader.getResourceAsStream("integration-tests/attachments/small.jpg").readBytes()
+  private fun getImageBytes() = this::class.java.classLoader.getResourceAsStream(
+    "integration-tests/attachments/small.jpg",
+  ).readBytes()
 }

@@ -19,7 +19,7 @@ import java.time.LocalDateTime
 @TestPropertySource(
   properties = [
     "application.service-renderer=openhtmltopdf",
-    "application.pdf-uri-retriever=default",
+    "application.pdf-uri-retrieval-strategy=default",
   ],
 )
 class OpenHtmlToPdfInlineAttachmentsDefaultUrlResolverIntTest : BaseProcessorInlineAttachmentsIntTest() {

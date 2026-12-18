@@ -2,7 +2,6 @@ package uk.gov.justice.digital.hmpps.subjectaccessrequestworker.config
 
 import com.microsoft.applicationinsights.TelemetryClient
 import org.slf4j.LoggerFactory
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.DocumentStoreService
@@ -10,10 +9,8 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.Temp
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.ITextServicePdfRenderer
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.OpenHtmlServicePdfRenderer
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.ServicePdfRenderer
-import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.DefaultPdfResourceResolverFactory
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.InlineAttachmentUrlValidator
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.PdfResourceResolverFactory
-import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.pdf.v2.attachments.S3PdfResourceResolverFactory
 
 @Configuration
 class RenderConfig {
@@ -33,33 +30,21 @@ class RenderConfig {
   }
 
   @Bean
-  @ConditionalOnProperty(
-    prefix = "application",
-    name = ["pdf-uri-retriever"],
-    havingValue = "default",
-    matchIfMissing = true,
-  )
-  fun defaultPdfResourceResolverFactory(): PdfResourceResolverFactory = DefaultPdfResourceResolverFactory().also {
-    log.info("configured application-pdf-uri-retriever: {}", it::class.simpleName)
-  }
-
-  @Bean
-  @ConditionalOnProperty(
-    prefix = "application",
-    name = ["pdf-uri-retriever"],
-    havingValue = "s3",
-    matchIfMissing = false,
-  )
-  fun s3PdfResourceResolverFactory(
+  fun pdfResourceResolverFactory(
+    applicationProperties: ApplicationProperties,
     documentStoreService: DocumentStoreService,
     inlineAttachmentUrlValidator: InlineAttachmentUrlValidator,
     telemetryClient: TelemetryClient,
-  ): PdfResourceResolverFactory = S3PdfResourceResolverFactory(
-    documentStoreService,
-    inlineAttachmentUrlValidator,
-    telemetryClient,
+  ): PdfResourceResolverFactory = PdfResourceResolverFactory(
+    documentStoreService = documentStoreService,
+    inlineAttachmentUrlValidator = inlineAttachmentUrlValidator,
+    telemetryClient = telemetryClient,
+    pdfUriRetrievalStrategy = applicationProperties.pdfUriRetrievalStrategy,
   ).also {
-    log.info("configured application-pdf-uri-retriever: {}", it::class.simpleName)
+    log.info(
+      "configured application-pdf-uri-retrieval-strategy: {}",
+      applicationProperties.pdfUriRetrievalStrategy.name,
+    )
   }
 
   @Bean
@@ -69,4 +54,9 @@ class RenderConfig {
 enum class ServiceRenderer {
   ITEXT,
   OPENHTMLTOPDF,
+}
+
+enum class PdfUriRetrievalStrategy {
+  DEFAULT,
+  S3,
 }
