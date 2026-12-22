@@ -1,7 +1,7 @@
 plugins {
-  id("uk.gov.justice.hmpps.gradle-spring-boot") version "11.1.5"
-  kotlin("plugin.spring") version "2.4.21"
-  kotlin("plugin.jpa") version "2.4.21"
+  id("uk.gov.justice.hmpps.gradle-spring-boot") version "11.1.6"
+  kotlin("plugin.spring") version "2.5.0"
+  kotlin("plugin.jpa") version "2.5.0"
 }
 
 configurations {
@@ -22,14 +22,14 @@ val jsoupVersion = ":1.23.2"
 
 dependencies {
   implementation("uk.gov.justice.service.hmpps:hmpps-kotlin-spring-boot-starter:3.1.0")
-  implementation("uk.gov.justice.service.hmpps:hmpps-subject-access-request-lib:2.12.2")
+  implementation("uk.gov.justice.service.hmpps:hmpps-subject-access-request-lib:2.12.3")
   implementation("org.springframework.boot:spring-boot-starter-webclient")
   implementation("org.springframework.boot:spring-boot-starter-webflux")
   implementation("org.springframework.boot:spring-boot-starter-data-jpa")
   implementation("org.springframework.boot:spring-boot-starter-flyway")
   implementation("org.json:json:20261213")
   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-reactor")
-  implementation("com.itextpdf:itext7-core:9.8.1")
+  implementation("com.itextpdf:itext7-core:9.8.2")
   implementation("com.itextpdf:html2pdf:6.3.4")
   implementation("org.springframework.boot:spring-boot-starter-mustache")
   implementation("org.springframework.boot:spring-boot-jackson2")
@@ -37,24 +37,24 @@ dependencies {
   implementation("com.github.jknack:handlebars:4.6.1")
   implementation("org.apache.commons:commons-lang3:3.22.0")
   implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.23.1")
-  implementation("io.sentry:sentry-spring-boot-4:8.68.0")
-  implementation("io.sentry:sentry-logback:8.68.0")
+  implementation("io.sentry:sentry-spring-boot-4:8.69.1")
+  implementation("io.sentry:sentry-logback:8.69.1")
   implementation("commons-io:commons-io:2.22.0")
-  implementation("aws.sdk.kotlin:s3:1.9.59")
-  implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0")
+  implementation("aws.sdk.kotlin:s3:1.9.63")
+  implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1")
   // Temporarily pin swagger-ui for dompurify issues CVE-2026-11680(2-4)
   constraints {
     implementation("org.webjars:swagger-ui:5.34.1")
   }
 
   runtimeOnly("org.flywaydb:flyway-core")
-  runtimeOnly("com.h2database:h2:2.5.252")
+  runtimeOnly("com.h2database:h2:2.6.260")
   runtimeOnly("org.postgresql:postgresql:42.7.15")
   runtimeOnly("org.flywaydb:flyway-database-postgresql")
   implementation("org.apache.commons:commons-csv:1.14.1")
   implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.23.1")
   implementation("com.github.ben-manes.caffeine:caffeine:3.3.1")
-  implementation("net.javacrumbs.shedlock:shedlock-provider-jdbc-template:7.12.0")
+  implementation("net.javacrumbs.shedlock:shedlock-provider-jdbc-template:7.13.0")
   implementation("com.openhtmltopdf:openhtmltopdf-pdfbox:1.0.10")
 
   // Override versions to address CVE-2026-33929
