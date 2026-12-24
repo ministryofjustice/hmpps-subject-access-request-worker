@@ -19,6 +19,7 @@ ext["kotlin-coroutines.version"] = "1.11.0"
 // Keep these versions pinned when running useLatestVersions.
 val pdfboxVersion = ":2.0.37"
 val jsoupVersion = ":1.23.2"
+val pngjVersion = ":2.1.2.1"
 
 dependencies {
   implementation("uk.gov.justice.service.hmpps:hmpps-kotlin-spring-boot-starter:3.1.0")
@@ -62,6 +63,7 @@ dependencies {
   implementation("org.apache.pdfbox:fontbox$pdfboxVersion")
   implementation("org.apache.pdfbox:xmpbox$pdfboxVersion")
   implementation("org.jsoup:jsoup$jsoupVersion")
+  implementation("com.alexdupre:pngj$pngjVersion")
 
   testImplementation("uk.gov.justice.service.hmpps:hmpps-kotlin-spring-boot-starter-test:3.1.0")
   testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
