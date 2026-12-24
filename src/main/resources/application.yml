@@ -17,6 +17,10 @@ alerts:
     max-generation-time: ${ALERT_PDF_MAX_GENERATION_TIME:5m}
     max-objects: ${ALERT_PDF_MAX_OBJECTS:10000}
 
+report-image:
+  optimisation-enabled: ${REPORT_IMAGE_OPTIMISATION_ENABLED:false}
+  minimum-bytes: ${REPORT_IMAGE_MINIMUM_BYTES:3000000}
+
 spring:
   application:
     name: hmpps-subject-access-request-worker

@@ -21,6 +21,7 @@ import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.errorco
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.errorcode.ErrorCode.Companion.S3_HEAD_OBJECT_ERROR
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.exception.errorcode.ErrorCode.Companion.S3_LIST_ERROR
 import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.models.SubjectAccessRequest
+import uk.gov.justice.digital.hmpps.subjectaccessrequestworker.services.attachments.ReportImageOptimiser
 import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
 import java.io.FileInputStream
@@ -32,6 +33,7 @@ import java.nio.file.Path
 class DocumentStoreService(
   private val s3: S3Client,
   private val s3Properties: S3Properties,
+  private val imageOptimiser: ReportImageOptimiser,
 ) {
 
   companion object {
@@ -44,7 +46,10 @@ class DocumentStoreService(
         bucket = s3Properties.bucketName
         key = "${subjectAccessRequest.id}/$serviceName.html"
       },
-    ) { ByteArrayInputStream(getResponseAsByteArray(it)) }
+    ) { response ->
+      val html = getResponseAsByteArray(response)
+      imageOptimiser.htmlForReport(html.inputStream(), html.size.toLong())
+    }
   } catch (ex: Exception) {
     throw getDocumentException(subjectAccessRequest, ex, serviceName)
   }
@@ -67,7 +72,7 @@ class DocumentStoreService(
       )
       Files.createDirectories(outputPath.parent)
       body.writeToFile(outputPath)
-      BufferedInputStream(FileInputStream(outputPath.toFile()))
+      imageOptimiser.htmlForReport(BufferedInputStream(FileInputStream(outputPath.toFile())), Files.size(outputPath))
     }
   } catch (ex: Exception) {
     throw getDocumentException(subjectAccessRequest, ex, serviceName)
@@ -111,7 +116,9 @@ class DocumentStoreService(
         bucket = s3Properties.bucketName
         key = attachmentInfo.key
       },
-    ) { ByteArrayInputStream(getResponseAsByteArray(it)) }
+    ) { response ->
+      imageOptimiser.forReport(attachmentInfo.contentType, getResponseAsByteArray(response), isInline = false).inputStream()
+    }
     Attachment(
       data = data,
       info = attachmentInfo,
@@ -140,7 +147,7 @@ class DocumentStoreService(
       },
     ) {
       log.info("getting inline attachment from store: {}", documentKey)
-      ByteArrayInputStream(getResponseAsByteArray(it))
+      imageOptimiser.forReport(it.contentType, getResponseAsByteArray(it), isInline = true).inputStream()
     }
   } catch (ex: Exception) {
     throw SubjectAccessRequestException(

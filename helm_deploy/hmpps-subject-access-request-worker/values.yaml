@@ -33,6 +33,8 @@ generic-service:
     ALERT_PDF_MAX_SIZE: "150MB"
     ALERT_PDF_MAX_GENERATION_TIME: "5m"
     ALERT_PDF_MAX_OBJECTS: "10000"
+    REPORT_IMAGE_OPTIMISATION_ENABLED: "false"
+    REPORT_IMAGE_MINIMUM_BYTES: "3000000"
 
   namespace_secrets:
     hmpps-subject-access-request-worker:
