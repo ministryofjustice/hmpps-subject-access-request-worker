@@ -1,5 +1,5 @@
 plugins {
-  id("uk.gov.justice.hmpps.gradle-spring-boot") version "11.1.6"
+  id("uk.gov.justice.hmpps.gradle-spring-boot") version "11.1.7"
   kotlin("plugin.spring") version "2.5.0"
   kotlin("plugin.jpa") version "2.5.0"
 }
@@ -23,7 +23,7 @@ val pngjVersion = ":2.1.2.1"
 
 dependencies {
   implementation("uk.gov.justice.service.hmpps:hmpps-kotlin-spring-boot-starter:3.1.0")
-  implementation("uk.gov.justice.service.hmpps:hmpps-subject-access-request-lib:2.12.3")
+  implementation("uk.gov.justice.service.hmpps:hmpps-subject-access-request-lib:2.12.4")
   implementation("org.springframework.boot:spring-boot-starter-webclient")
   implementation("org.springframework.boot:spring-boot-starter-webflux")
   implementation("org.springframework.boot:spring-boot-starter-data-jpa")
@@ -41,7 +41,7 @@ dependencies {
   implementation("io.sentry:sentry-spring-boot-4:8.69.1")
   implementation("io.sentry:sentry-logback:8.69.1")
   implementation("commons-io:commons-io:2.22.0")
-  implementation("aws.sdk.kotlin:s3:1.9.63")
+  implementation("aws.sdk.kotlin:s3:1.10.2")
   implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1")
   // Temporarily pin swagger-ui for dompurify issues CVE-2026-11680(2-4)
   constraints {
