@@ -85,6 +85,12 @@ springBoot {
 }
 
 tasks {
+  register<JavaExec>("pdfVolumePoc") {
+    group = "verification"
+    description = "Assemble ordered local PDF partials into size-limited volumes (offline POC)"
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass = "uk.gov.justice.digital.hmpps.subjectaccessrequestworker.poc.PdfVolumePocKt"
+  }
   withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile> {
     compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_25
   }
